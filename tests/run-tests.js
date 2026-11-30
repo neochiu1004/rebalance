@@ -562,6 +562,50 @@ test('個股明細有持股趨勢區（圖+表）在每日列表下方', () => {
     assert(indexHtml.indexOf('id="holding-trend-section"') < indexHtml.indexOf('id="transaction-list-container"'), '趨勢區應在單筆明細上方');
 });
 
+// ---------- 水位模擬（rebalance.js computeWaterLevelSimulation） ----------
+test('computeWaterLevelSimulation 滑到目前水位 → 變動為 0', () => {
+    const r = run(`computeWaterLevelSimulation(200000, 800000, 20)`);
+    assert(r.canSimulate === true, '應可模擬');
+    approx(r.currentPct, 20, 0.001, '目前水位');
+    approx(r.simStockValue, 200000, 0.001, '模擬股票市值');
+    approx(r.simTotal, 1000000, 0.001, '模擬總資產');
+    approx(r.changeAmount, 0, 0.001, '變動金額');
+    approx(r.changePct, 0, 0.001, '變動%');
+});
+test('computeWaterLevelSimulation 調高水位 → 股票要漲（已知答案）', () => {
+    const r = run(`computeWaterLevelSimulation(200000, 800000, 50)`);
+    approx(r.simStockValue, 800000, 0.001, '50% 水位股票市值 = 現金');
+    approx(r.simTotal, 1600000, 0.001, '50% 水位總資產');
+    approx(r.changeAmount, 600000, 0.001, '還要漲金額');
+    approx(r.changePct, 300, 0.001, '還要漲幅%');
+});
+test('computeWaterLevelSimulation 調低水位 → 股票要跌（已知答案）', () => {
+    const r = run(`computeWaterLevelSimulation(200000, 800000, 10)`);
+    approx(r.simStockValue, 800000 / 9, 0.001, '10% 水位股票市值');
+    approx(r.simTotal, 800000 / 9 + 800000, 0.001, '10% 水位總資產');
+    approx(r.changeAmount, 800000 / 9 - 200000, 0.001, '還要跌金額（負）');
+    approx(r.changePct, (800000 / 9 / 200000 - 1) * 100, 0.001, '還要跌幅%（負）');
+});
+test('computeWaterLevelSimulation 邊界：現金 0 不可模擬、股票 0 只給金額、無效輸入回 null', () => {
+    const noCash = run(`computeWaterLevelSimulation(100000, 0, 50)`);
+    assert(noCash.canSimulate === false && noCash.currentPct === 100, '現金 0 時 canSimulate=false、水位 100%');
+    const noStock = run(`computeWaterLevelSimulation(0, 100000, 20)`);
+    assert(noStock.canSimulate === true && noStock.changePct === null, '股票 0 時 changePct 為 null');
+    approx(noStock.simStockValue, 25000, 0.001, '股票 0 時 20% 水位市值');
+    approx(noStock.changeAmount, 25000, 0.001, '股票 0 時變動金額');
+    assert(run(`computeWaterLevelSimulation(100, 100, 100)`) === null, 'w=100 回 null');
+    assert(run(`computeWaterLevelSimulation(100, 100, -5)`) === null, 'w<0 回 null');
+    assert(run(`computeWaterLevelSimulation(0, 0, 20)`) === null, '總資產 0 回 null');
+});
+test('水位模擬卡在再平衡頁且滑桿規格正確（index.html 結構）', () => {
+    assert(indexHtml.includes('id="water-sim-card"'), '缺少水位模擬卡');
+    assert(indexHtml.includes('id="water-sim-slider"'), '缺少模擬滑桿');
+    assert(indexHtml.includes('min="0" max="90" step="0.5"'), '滑桿應為 0–90%、間隔 0.5');
+    assert(indexHtml.includes('id="water-sim-total"') && indexHtml.includes('id="water-sim-change"'), '缺少模擬輸出欄位');
+    assert(indexHtml.indexOf('id="current-stock-waterlevel-text"') < indexHtml.indexOf('id="water-sim-card"'), '模擬卡應在目前水位看板下方');
+    assert(indexHtml.indexOf('id="water-sim-card"') < indexHtml.indexOf('id="target-stock-market-val"'), '模擬卡應在目標雙欄卡上方');
+});
+
 // ---------- 大盤高點（market.js computeTaiexHighs） ----------
 test('computeTaiexHighs 前高排除昨日與今日（即使昨/今更高）、突破與區間位置', () => {
     const history = [

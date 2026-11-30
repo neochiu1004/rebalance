@@ -176,6 +176,76 @@ function setRebalanceMode(mode) {
 // ==========================================
 // 核心渲染：精準對齊 UI 截圖之「再平衡試算」畫面
 // ==========================================
+// ---------- 水位模擬（純試算：假設股價漲跌推升／拉低水位，現金不變；不寫入 state、不存檔） ----------
+// 純函數：給目前股票市值 S、現金 C、模擬水位 w%，算該水位時的股票市值／總資產與現有股票還需漲跌
+// 公式：S' = w/(100-w) × C；總資產' = S' + C；需漲跌 = S' − S（金額）與 S'/S − 1（幅度）
+function computeWaterLevelSimulation(stockValue, cash, targetPct) {
+    const S = Number(stockValue), C = Number(cash), w = Number(targetPct);
+    if (![S, C, w].every(Number.isFinite) || S < 0 || C < 0 || w < 0 || w >= 100) return null;
+    const total = S + C;
+    if (total <= 0) return null;
+    const currentPct = (S / total) * 100;
+    if (C <= 0) {
+        return { canSimulate: false, currentPct, stockValue: S, cash: C, targetPct: w, simStockValue: null, simTotal: null, changeAmount: null, changePct: null };
+    }
+    const ratio = w / 100;
+    const simStockValue = (ratio / (1 - ratio)) * C;
+    const simTotal = simStockValue + C;
+    return {
+        canSimulate: true, currentPct, stockValue: S, cash: C, targetPct: w,
+        simStockValue, simTotal,
+        changeAmount: simStockValue - S,
+        changePct: S > 0 ? (simStockValue / S - 1) * 100 : null
+    };
+}
+
+let waterSimPct = null; // 只存頁面記憶體，離開／重整即回到目前水位；絕不寫入 state 或 localStorage
+
+function setWaterSimPct(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    waterSimPct = Math.min(90, Math.max(0, v));
+    renderWaterSim();
+}
+
+function renderWaterSim(metrics) {
+    const slider = document.getElementById('water-sim-slider');
+    if (!slider) return;
+    if (!metrics) metrics = calculatePortfolioState();
+    const S = Number(metrics.totalDisplayStockValue) || 0;
+    const C = Number(state.cash) || 0;
+    const total = S + C;
+    const currentPct = total > 0 ? (S / total) * 100 : 0;
+    if (waterSimPct === null) waterSimPct = Math.round(currentPct * 2) / 2;
+    waterSimPct = Math.min(90, Math.max(0, waterSimPct));
+    slider.value = waterSimPct;
+
+    const pctText = document.getElementById('water-sim-pct-text');
+    const totalEl = document.getElementById('water-sim-total');
+    const stockEl = document.getElementById('water-sim-stock');
+    const changeEl = document.getElementById('water-sim-change');
+    const noteEl = document.getElementById('water-sim-note');
+    if (pctText) pctText.innerText = `${waterSimPct.toFixed(1)}%`;
+
+    const sim = computeWaterLevelSimulation(S, C, waterSimPct);
+    if (!sim || !sim.canSimulate) {
+        if (totalEl) totalEl.innerText = '—';
+        if (stockEl) stockEl.innerText = '—';
+        if (changeEl) { changeEl.innerText = '—'; changeEl.className = 'text-xl sm:text-2xl font-black text-slate-900 tracking-tight'; }
+        if (noteEl) { noteEl.innerText = '現金為 0 時水位恆為 100%，無法模擬'; noteEl.classList.remove('hidden'); }
+        return;
+    }
+    if (noteEl) { noteEl.innerText = ''; noteEl.classList.add('hidden'); }
+    if (totalEl) totalEl.innerText = fmt(sim.simTotal);
+    if (stockEl) stockEl.innerText = fmt(sim.simStockValue);
+    if (changeEl) {
+        const amt = sim.changeAmount;
+        const pctPart = sim.changePct !== null ? `（${amt >= 0 ? '+' : ''}${sim.changePct.toFixed(1)}%）` : '';
+        changeEl.innerText = Math.abs(amt) < 0.5 ? '0（已在此水位）' : `${amt > 0 ? '還要漲 +' : '還要跌 −'}NT$${fmt(Math.abs(amt))}${pctPart}`;
+        changeEl.className = `text-xl sm:text-2xl font-black tracking-tight ${Math.abs(amt) < 0.5 ? 'text-slate-900' : amt > 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+    }
+}
+
 function renderRebalanceResult(metrics) {
     if (!metrics) metrics = calculatePortfolioState();
     const actionList = document.getElementById('action-list');
@@ -375,6 +445,7 @@ function renderRebalanceResult(metrics) {
     </div>`;
 
     actionList.innerHTML = actionsHTML;
+    renderWaterSim(metrics);
 }
 
 function renderTargetStockWeights() {
