@@ -677,11 +677,13 @@ test('computeTaiexHighs 期間低點只算前高當天起（不含前高之前�
     const r = run(`computeTaiexHighs(${JSON.stringify(history)}, ${JSON.stringify(today)}, '2026-01-09')`);
     assert(r.prevHigh === 200 && r.prevHighDate === '2026-01-06', '前高: ' + r.prevHigh);
     assert(r.swingLow === 120 && r.swingLowDate === '2026-01-07', '期間低點應為前高之後的 120，不是前高之前的 50: ' + r.swingLow);
-    assert(Array.isArray(r.fibLevels) && r.fibLevels.length === 5, '斐波那契應有 5 條');
+    assert(Array.isArray(r.fibLevels) && r.fibLevels.length === 6, '斐波那契應有 6 條（含 100% 最低點線）');
     approx(r.fibLevels[0].price, 200 - 80 * 0.236, 0.001, '23.6% 點位');
     approx(r.fibLevels[2].price, 160, 0.001, '50% 點位');
     approx(r.fibLevels[4].price, 200 - 80 * 0.786, 0.001, '78.6% 點位');
     approx(r.fibLevels[1].pct, 38.2, 0.001, '38.2% 標記');
+    approx(r.fibLevels[5].pct, 100, 0.001, '100% 標記');
+    approx(r.fibLevels[5].price, 120, 0.001, '100% 點位 = 期間低點');
 });
 test('buildFibLevels 無效區間回空陣列', () => {
     assert(run(`buildFibLevels(100, 100)`).length === 0, '低點=前高回空陣列');
@@ -698,6 +700,15 @@ test('computeTaiexHighs 資料不足無前高 → 無期間低點與斐波那契
     assert(r.prevHigh === null, '前高應為 null');
     assert(r.swingLow === null && r.swingLowDate === null, '期間低點應為 null');
     assert(Array.isArray(r.fibLevels) && r.fibLevels.length === 0, '斐波那契應為空陣列');
+});
+test('大盤高點趨勢圖放大彈窗結構與共用建圖函數（index.html 結構）', () => {
+    assert(indexHtml.includes('id="taiex-highs-zoom-modal"'), '缺少放大彈窗');
+    assert(indexHtml.includes('id="taiex-highs-zoom-chart"'), '缺少放大圖 canvas');
+    assert(indexHtml.includes('onclick="openTaiexHighsZoom()"'), '小圖應可點擊放大');
+    assert(run(`typeof createTaiexHighsChart`) === 'function', '應有共用建圖函數 createTaiexHighsChart');
+    assert(run(`typeof openTaiexHighsZoom`) === 'function' && run(`typeof closeTaiexHighsZoom`) === 'function', '應有開關彈窗函數');
+    const chart = run(`createTaiexHighsChart({ getContext: () => ({}) }, computeTaiexHighs([{date:'2026-01-05',open:100,high:200,low:90,close:150},{date:'2026-01-06',open:150,high:180,low:120,close:160},{date:'2026-01-07',open:160,high:170,low:140,close:165}], {open:160,high:175,low:155,close:165}, '2026-01-08'), buildTaiexRecentCandles([{date:'2026-01-05',open:100,high:200,low:90,close:150},{date:'2026-01-06',open:150,high:180,low:120,close:160},{date:'2026-01-07',open:160,high:170,low:140,close:165}], null, '2026-01-08'))`);
+    assert(chart !== null && typeof chart === 'object', '共用建圖函數應能建立圖表');
 });
 test('大盤高點卡在指數條下方且預設折疊（index.html 結構）', () => {
     assert(indexHtml.includes('id="taiex-highs-card"'), '缺少大盤高點卡');

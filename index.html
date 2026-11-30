@@ -556,7 +556,7 @@
                 </button>
                 <div id="taiex-highs-body" class="hidden">
                     <div class="text-[11px] font-bold text-slate-500 mt-3" id="taiex-highs-values"></div>
-                    <div class="relative h-52 mt-2" id="taiex-highs-chart-wrap"><canvas id="taiex-highs-chart"></canvas></div>
+                    <div class="relative h-52 mt-2 cursor-pointer" id="taiex-highs-chart-wrap" onclick="openTaiexHighsZoom()" title="點擊放大"><canvas id="taiex-highs-chart"></canvas></div>
                     <div class="text-[11px] font-bold text-slate-600 mt-2" id="taiex-highs-readout"></div>
                     <div class="text-[11px] font-bold text-amber-600 mt-2 hidden" id="taiex-highs-note"></div>
                 </div>
@@ -949,6 +949,17 @@
 </section>
 
     </main>
+
+    <!-- 大盤高點趨勢圖放大彈窗 -->
+    <div id="taiex-highs-zoom-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm hidden z-[110] flex items-center justify-center" onclick="if(event.target===this)closeTaiexHighsZoom()">
+        <div class="bg-white rounded-2xl shadow-xl w-[94vw] max-w-4xl mx-4 p-4">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-sm font-black text-slate-800">大盤高點趨勢圖</span>
+                <button type="button" onclick="closeTaiexHighsZoom()" class="text-slate-400 hover:text-slate-700 text-xl font-black px-2" aria-label="關閉">✕</button>
+            </div>
+            <div class="relative" style="height:70vh"><canvas id="taiex-highs-zoom-chart"></canvas></div>
+        </div>
+    </div>
 
     <nav class="fixed bottom-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/60 flex justify-around items-center pb-safe pt-1.5 px-2 z-50 shadow-sm">
         <button onclick="switchTab('assets')" id="tab-assets" class="flex flex-col items-center p-2 pt-1.5 tab-active flex-1 transition-colors relative group">

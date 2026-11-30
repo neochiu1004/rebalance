@@ -159,6 +159,8 @@ async function renderMarketBar() {
 // ---------- F5: 大盤高點卡（加權指數前高／昨日高／今日高；預設折疊，展開才抓歷史） ----------
 let taiexTodayOhlc = null;   // renderMarketBar 已抓到的 IX0001 今日 OHLC，零額外呼叫
 let taiexHighsChart = null;
+let taiexHighsZoomChart = null;
+let taiexHighsCandles = [];  // 最近一次繪圖用的 K 棒，供放大彈窗共用同一份資料
 let taiexHighsExpanded = false;
 let taiexHighsResult = null; // 最近一次 computeTaiexHighs 結果，供收合列摘要使用
 
@@ -293,7 +295,7 @@ function buildTaiexRecentCandles(history, todayOhlc, todayStr, count = 30) {
     return rows.slice(-n);
 }
 
-const TAIEX_FIB_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786];
+const TAIEX_FIB_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
 // 純函數：前高→期間低點的斐波那契回檔點位（從前高往下算）；無效區間回空陣列
 function buildFibLevels(prevHigh, swingLow) {
@@ -410,13 +412,12 @@ function makeTaiexHighsPlugin(result, candles) {
             drawLine(result.prevHigh, '#EF4444', '前高');
             drawLine(result.yesterdayHigh, '#2563EB', '昨日高');
 
-            // 斐波那契回檔線：前高→期間低點區間，細虛線，右側標記 % 與點位
+            // 斐波那契回檔線：前高→期間低點區間（含 100% 最低點線），細虛線，不標數字（避免擋住 K 線）
             (Array.isArray(result.fibLevels) ? result.fibLevels : []).forEach(level => {
                 if (!Number.isFinite(level.price)) return;
                 const py = yScale.getPixelForValue(level.price);
                 if (py < chartArea.top || py > chartArea.bottom) return;
                 ctx.strokeStyle = '#A78BFA';
-                ctx.fillStyle = '#7C6BD9';
                 ctx.lineWidth = 1;
                 ctx.setLineDash([4, 4]);
                 ctx.beginPath();
@@ -424,9 +425,6 @@ function makeTaiexHighsPlugin(result, candles) {
                 ctx.lineTo(chartArea.right, py);
                 ctx.stroke();
                 ctx.setLineDash([]);
-                ctx.font = '10px sans-serif';
-                ctx.textAlign = 'right';
-                ctx.fillText(`${parseFloat(level.pct.toFixed(1))}% ${fmtPrice(level.price)}`, chartArea.right - 2, py - 3);
             });
 
             if (list.length) {
@@ -462,6 +460,53 @@ function makeTaiexHighsPlugin(result, candles) {
             ctx.restore();
         }
     };
+}
+
+// 共用建圖：小圖與放大彈窗都用這支，確保兩邊畫法一致
+function createTaiexHighsChart(canvas, result, candles) {
+    if (!canvas || typeof Chart === 'undefined' || !result) return null;
+    const list = Array.isArray(candles) ? candles : [];
+    if (!list.length) return null;
+    // Y 軸涵蓋近 30 根 K 的高低與前高／昨日高／斐波那契點位（前高遠高於近月區間時 K 棒偏低屬預期，不裁切線）
+    const vals = [...list.flatMap(c => [c.low, c.high]), result.yesterdayHigh, result.prevHigh, result.swingLow, ...(Array.isArray(result.fibLevels) ? result.fibLevels.map(f => f.price) : [])].filter(Number.isFinite);
+    if (!vals.length) return null;
+    const min = Math.min(...vals), max = Math.max(...vals);
+    const pad = Math.max((max - min) * 0.08, 1);
+    return new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: list.map(c => String(c.date).slice(5)),
+            datasets: [{ data: list.map(c => c.close), borderColor: 'rgba(0,0,0,0)', backgroundColor: 'rgba(0,0,0,0)', pointRadius: 0 }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, animation: false,
+            plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 9 }, maxTicksLimit: 6 } },
+                y: { min: min - pad, max: max + pad, ticks: { font: { size: 9 }, maxTicksLimit: 6, callback: v => fmtPrice(v) } }
+            }
+        },
+        plugins: [makeTaiexHighsPlugin(result, list)]
+    });
+}
+
+function openTaiexHighsZoom() {
+    const modal = document.getElementById('taiex-highs-zoom-modal');
+    const canvas = document.getElementById('taiex-highs-zoom-chart');
+    if (!modal || !canvas || !taiexHighsResult) return;
+    modal.classList.remove('hidden');
+    if (taiexHighsZoomChart) { taiexHighsZoomChart.destroy(); taiexHighsZoomChart = null; }
+    taiexHighsZoomChart = createTaiexHighsChart(canvas, taiexHighsResult, taiexHighsCandles);
+}
+
+function closeTaiexHighsZoom() {
+    const modal = document.getElementById('taiex-highs-zoom-modal');
+    if (modal) modal.classList.add('hidden');
+    if (taiexHighsZoomChart) { taiexHighsZoomChart.destroy(); taiexHighsZoomChart = null; }
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTaiexHighsZoom(); });
 }
 
 function renderTaiexHighsBody(result, hasHistory, candles) {
@@ -503,26 +548,8 @@ function renderTaiexHighsBody(result, hasHistory, candles) {
     if (!canvas || typeof Chart === 'undefined') return;
     const list = Array.isArray(candles) ? candles : [];
     if (!list.length) return;
-    // Y 軸涵蓋近 30 根 K 的高低與前高／昨日高／斐波那契點位（前高遠高於近月區間時 K 棒偏低屬預期，不裁切線）
-    const vals = [...list.flatMap(c => [c.low, c.high]), result.yesterdayHigh, result.prevHigh, result.swingLow, ...(Array.isArray(result.fibLevels) ? result.fibLevels.map(f => f.price) : [])].filter(Number.isFinite);
-    const min = Math.min(...vals), max = Math.max(...vals);
-    const pad = Math.max((max - min) * 0.08, 1);
-    taiexHighsChart = new Chart(canvas.getContext('2d'), {
-        type: 'line',
-        data: {
-            labels: list.map(c => String(c.date).slice(5)),
-            datasets: [{ data: list.map(c => c.close), borderColor: 'rgba(0,0,0,0)', backgroundColor: 'rgba(0,0,0,0)', pointRadius: 0 }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false, animation: false,
-            plugins: { legend: { display: false }, tooltip: { enabled: false } },
-            scales: {
-                x: { grid: { display: false }, ticks: { font: { size: 9 }, maxTicksLimit: 6 } },
-                y: { min: min - pad, max: max + pad, ticks: { font: { size: 9 }, maxTicksLimit: 6, callback: v => fmtPrice(v) } }
-            }
-        },
-        plugins: [makeTaiexHighsPlugin(result, list)]
-    });
+    taiexHighsCandles = list;
+    taiexHighsChart = createTaiexHighsChart(canvas, result, list);
 }
 
 // ---------- F3: 產業分類與配置 ----------
