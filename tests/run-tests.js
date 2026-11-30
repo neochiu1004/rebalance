@@ -622,6 +622,39 @@ test('computeTaiexHighs 今日區間除零保護（高=低）', () => {
     assert(r.yesterdayHigh === 98 && r.prevHigh === 95, '昨高/前高');
     assert(r.breakthrough === true, '100 >= 95 突破');
 });
+test('computeTaiexHighs 期間低點只算前高當天起（不含前高之前的更低點）', () => {
+    const history = [
+        { date: '2026-01-05', open: 90, high: 100, low: 50, close: 95 },
+        { date: '2026-01-06', open: 190, high: 200, low: 180, close: 195 },
+        { date: '2026-01-07', open: 150, high: 190, low: 120, close: 140 },
+        { date: '2026-01-08', open: 160, high: 185, low: 140, close: 170 }
+    ];
+    const today = { open: 160, high: 170, low: 130, close: 165 };
+    const r = run(`computeTaiexHighs(${JSON.stringify(history)}, ${JSON.stringify(today)}, '2026-01-09')`);
+    assert(r.prevHigh === 200 && r.prevHighDate === '2026-01-06', '前高: ' + r.prevHigh);
+    assert(r.swingLow === 120 && r.swingLowDate === '2026-01-07', '期間低點應為前高之後的 120，不是前高之前的 50: ' + r.swingLow);
+    assert(Array.isArray(r.fibLevels) && r.fibLevels.length === 5, '斐波那契應有 5 條');
+    approx(r.fibLevels[0].price, 200 - 80 * 0.236, 0.001, '23.6% 點位');
+    approx(r.fibLevels[2].price, 160, 0.001, '50% 點位');
+    approx(r.fibLevels[4].price, 200 - 80 * 0.786, 0.001, '78.6% 點位');
+    approx(r.fibLevels[1].pct, 38.2, 0.001, '38.2% 標記');
+});
+test('buildFibLevels 無效區間回空陣列', () => {
+    assert(run(`buildFibLevels(100, 100)`).length === 0, '低點=前高回空陣列');
+    assert(run(`buildFibLevels(100, 120)`).length === 0, '低點>前高回空陣列');
+    assert(run(`buildFibLevels(null, 50)`).length === 0, '前高為 null 回空陣列');
+    assert(run(`buildFibLevels(200, null)`).length === 0, '低點為 null 回空陣列');
+});
+test('computeTaiexHighs 資料不足無前高 → 無期間低點與斐波那契', () => {
+    const history = [
+        { date: '2026-01-07', open: 96, high: 98, low: 94, close: 97 }
+    ];
+    const today = { open: 100, high: 101, low: 99, close: 100 };
+    const r = run(`computeTaiexHighs(${JSON.stringify(history)}, ${JSON.stringify(today)}, '2026-01-08')`);
+    assert(r.prevHigh === null, '前高應為 null');
+    assert(r.swingLow === null && r.swingLowDate === null, '期間低點應為 null');
+    assert(Array.isArray(r.fibLevels) && r.fibLevels.length === 0, '斐波那契應為空陣列');
+});
 test('大盤高點卡在指數條下方且預設折疊（index.html 結構）', () => {
     assert(indexHtml.includes('id="taiex-highs-card"'), '缺少大盤高點卡');
     assert(indexHtml.includes('id="taiex-highs-body" class="hidden"'), '展開區預設應 hidden（折疊）');

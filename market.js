@@ -293,6 +293,15 @@ function buildTaiexRecentCandles(history, todayOhlc, todayStr, count = 30) {
     return rows.slice(-n);
 }
 
+const TAIEX_FIB_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786];
+
+// 純函數：前高→期間低點的斐波那契回檔點位（從前高往下算）；無效區間回空陣列
+function buildFibLevels(prevHigh, swingLow) {
+    if (!Number.isFinite(prevHigh) || !Number.isFinite(swingLow) || swingLow >= prevHigh) return [];
+    const range = prevHigh - swingLow;
+    return TAIEX_FIB_RATIOS.map(ratio => ({ ratio, pct: ratio * 100, price: prevHigh - range * ratio }));
+}
+
 // 純函數：由歷史日 K + 今日盤中 OHLC 算前高／昨日高／今日高與今日位置
 // 今日盤中報價優先於同日歷史列；無今日報價（週末／假日／未開盤）時，最後一根歷史 K 即「今日」
 function computeTaiexHighs(history, todayOhlc, todayStr) {
@@ -302,10 +311,18 @@ function computeTaiexHighs(history, todayOhlc, todayStr) {
     const todayIdx = hasToday ? rows.findIndex(r => r.date === tStr) : rows.length - 1;
     const today = rows[todayIdx];
     const yesterday = todayIdx >= 1 ? rows[todayIdx - 1] : null;
-    let prevHigh = null, prevHighDate = null;
+    let prevHigh = null, prevHighDate = null, prevHighIdx = -1;
     for (let i = 0; i < todayIdx - 1; i++) {
-        if (prevHigh === null || rows[i].high > prevHigh) { prevHigh = rows[i].high; prevHighDate = rows[i].date; }
+        if (prevHigh === null || rows[i].high > prevHigh) { prevHigh = rows[i].high; prevHighDate = rows[i].date; prevHighIdx = i; }
     }
+    // 期間低點：前高當天起至今日為止，所有 K 棒 low 的最小值
+    let swingLow = null, swingLowDate = null;
+    if (prevHighIdx >= 0) {
+        for (let i = prevHighIdx; i <= todayIdx; i++) {
+            if (swingLow === null || rows[i].low < swingLow) { swingLow = rows[i].low; swingLowDate = rows[i].date; }
+        }
+    }
+    const fibLevels = buildFibLevels(prevHigh, swingLow);
     const range = today.high - today.low;
     return {
         todayDate: today.date,
@@ -313,6 +330,7 @@ function computeTaiexHighs(history, todayOhlc, todayStr) {
         yesterdayDate: yesterday ? yesterday.date : null,
         yesterdayHigh: yesterday ? yesterday.high : null,
         prevHigh, prevHighDate,
+        swingLow, swingLowDate, fibLevels,
         distToPrevHighPoints: prevHigh !== null ? today.high - prevHigh : null,
         distToPrevHighPct: prevHigh !== null ? (today.high / prevHigh - 1) * 100 : null,
         breakthrough: prevHigh !== null ? today.high >= prevHigh : null,
@@ -392,6 +410,25 @@ function makeTaiexHighsPlugin(result, candles) {
             drawLine(result.prevHigh, '#EF4444', '前高');
             drawLine(result.yesterdayHigh, '#2563EB', '昨日高');
 
+            // 斐波那契回檔線：前高→期間低點區間，細虛線，右側標記 % 與點位
+            (Array.isArray(result.fibLevels) ? result.fibLevels : []).forEach(level => {
+                if (!Number.isFinite(level.price)) return;
+                const py = yScale.getPixelForValue(level.price);
+                if (py < chartArea.top || py > chartArea.bottom) return;
+                ctx.strokeStyle = '#A78BFA';
+                ctx.fillStyle = '#7C6BD9';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(chartArea.left, py);
+                ctx.lineTo(chartArea.right, py);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.font = '10px sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(`${parseFloat(level.pct.toFixed(1))}% ${fmtPrice(level.price)}`, chartArea.right - 2, py - 3);
+            });
+
             if (list.length) {
                 // 近 30 個交易日逐根 K 棒（台股慣例：漲紅、跌綠，比照指數條）；棒寬依根數自動調整
                 const slot = (chartArea.right - chartArea.left) / list.length;
@@ -466,8 +503,8 @@ function renderTaiexHighsBody(result, hasHistory, candles) {
     if (!canvas || typeof Chart === 'undefined') return;
     const list = Array.isArray(candles) ? candles : [];
     if (!list.length) return;
-    // Y 軸涵蓋近 30 根 K 的高低與前高／昨日高兩條線（前高遠高於近月區間時 K 棒偏低屬預期，不裁切線）
-    const vals = [...list.flatMap(c => [c.low, c.high]), result.yesterdayHigh, result.prevHigh].filter(Number.isFinite);
+    // Y 軸涵蓋近 30 根 K 的高低與前高／昨日高／斐波那契點位（前高遠高於近月區間時 K 棒偏低屬預期，不裁切線）
+    const vals = [...list.flatMap(c => [c.low, c.high]), result.yesterdayHigh, result.prevHigh, result.swingLow, ...(Array.isArray(result.fibLevels) ? result.fibLevels.map(f => f.price) : [])].filter(Number.isFinite);
     const min = Math.min(...vals), max = Math.max(...vals);
     const pad = Math.max((max - min) * 0.08, 1);
     taiexHighsChart = new Chart(canvas.getContext('2d'), {
