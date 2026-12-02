@@ -158,6 +158,21 @@ function renderTradeTab() {
                 </label>
             </div>
 
+            <!-- 貼上 JSON 匯入區塊（信件成交，委託單號防重） -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+                <h3 class="text-sm font-bold text-slate-800">貼上 JSON 匯入</h3>
+                <p class="text-xs text-slate-400 mt-1">把成交 JSON 整段貼上（例如 Telegram 收到的那段），重複貼上會以委託單號自動略過已匯入的。</p>
+                <textarea id="paste-json-input" rows="4" placeholder='[{"id":"20261202-k03Nm","date":"2026-12-02","symbol":"00631L","name":"元大台灣50正2","type":"sell","shares":230,"price":28.45}]' class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-xs focus:outline-none mt-3"></textarea>
+                <div class="flex items-center justify-between mt-3">
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                        <input id="paste-json-sync-cash" type="checkbox" checked class="w-4 h-4 accent-slate-900">
+                        同步現金（買扣、賣加）
+                    </label>
+                    <button type="button" onclick="handlePasteJsonImport()" class="bg-slate-900 text-white text-xs font-bold py-2 px-5 rounded-lg">匯入</button>
+                </div>
+                <div id="paste-json-status" class="text-xs font-semibold text-slate-400 mt-2"></div>
+            </div>
+
             <!-- 底倉匯入區塊（庫存格式，不同於交易明細） -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex justify-between items-center">
                 <div>

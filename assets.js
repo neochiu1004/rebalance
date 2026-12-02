@@ -1499,6 +1499,109 @@ function handleCSVUpload(e) {
     reader.readAsText(file);
 }
 
+// ---------- 貼上 JSON 匯入（信件成交；以委託單號 id 防重，可同步現金） ----------
+// 純函數：解析並嚴格驗證貼上的成交 JSON。接受陣列、單筆物件或 {trades:[...]}。
+// 任一筆不合格 → 整批不通過（回 ok:false 與逐筆錯誤），避免半套帳。
+function parsePastedTrades(text) {
+    let data;
+    try { data = JSON.parse(String(text || '').trim()); } catch { return { ok: false, trades: [], errors: ['JSON 格式錯誤，無法解析'] }; }
+    const list = Array.isArray(data) ? data : (Array.isArray(data?.trades) ? data.trades : (data && typeof data === 'object' ? [data] : null));
+    if (!list || !list.length) return { ok: false, trades: [], errors: ['沒有任何成交資料'] };
+    if (list.length > 500) return { ok: false, trades: [], errors: ['單次最多 500 筆'] };
+    const errors = [];
+    const trades = list.map((raw, i) => {
+        const at = `第 ${i + 1} 筆`;
+        if (!raw || typeof raw !== 'object') { errors.push(`${at}：不是物件`); return null; }
+        const id = String(raw.id || '');
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) { errors.push(`${at}：id 格式無效`); return null; }
+        const date = String(raw.date || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { errors.push(`${at}：date 必須是 YYYY-MM-DD`); return null; }
+        const symbol = String(raw.symbol || '').trim().toUpperCase();
+        if (!symbol || symbol.length > 16) { errors.push(`${at}：symbol 無效`); return null; }
+        const typeRaw = String(raw.type || '');
+        const type = ['buy', '買進', '現買'].includes(typeRaw) ? 'buy' : ['sell', '賣出', '現賣'].includes(typeRaw) ? 'sell' : null;
+        if (!type) { errors.push(`${at}：type 必須是 buy 或 sell`); return null; }
+        const shares = Number(raw.shares);
+        if (!Number.isInteger(shares) || shares <= 0) { errors.push(`${at}：shares 必須是正整數`); return null; }
+        const price = Number(raw.price);
+        if (!Number.isFinite(price) || price <= 0) { errors.push(`${at}：price 必須大於 0`); return null; }
+        const optNum = (v, label) => {
+            if (v === undefined || v === null || v === '') return null;
+            const n = Number(v);
+            if (!Number.isFinite(n) || n < 0) { errors.push(`${at}：${label} 無效`); return null; }
+            return n;
+        };
+        const fee = optNum(raw.fee, 'fee');
+        const tax = optNum(raw.tax, 'tax');
+        const netAmount = optNum(raw.netAmount, 'netAmount');
+        if (netAmount !== null && netAmount <= 0) { errors.push(`${at}：netAmount 必須大於 0`); return null; }
+        return { id, date, symbol, name: String(raw.name || symbol).trim() || symbol, type, shares, price, fee, tax, netAmount };
+    });
+    if (errors.length) return { ok: false, trades: [], errors };
+    return { ok: true, trades, errors: [] };
+}
+
+// 匯入貼上的成交：同 id 已存在自動略過；syncCash 時照淨收付同步現金。
+// JSON 若帶 netAmount/tax 且與 app 內算不同（券商折扣差異），以 JSON 為準並回調現金與已實現損益。
+function importPastedTrades(text, options = {}) {
+    const syncCash = options.syncCash !== false;
+    const parsed = parsePastedTrades(text);
+    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, failed: [], errors: parsed.errors };
+    let imported = 0, skippedDup = 0;
+    const failed = [];
+    for (const t of parsed.trades) {
+        let stock = (state.stocks || []).find(s => String(s.symbol || '').toUpperCase() === t.symbol) || (state.stocks || []).find(s => s.name === t.name);
+        if (!stock) {
+            stock = { symbol: t.symbol, name: t.name, shares: 0, price: t.price, costPrice: 0, paidCost: 0, beta: t.name.includes('正2') ? 2 : 1, targetWeight: isETF(t.symbol, t.name) ? 1 : 0, isLocked: !isETF(t.symbol, t.name), transactions: [] };
+            state.stocks.push(stock);
+        }
+        if ((stock.transactions || []).some(x => x.id === t.id)) { skippedDup++; continue; }
+        try {
+            const result = applyTransaction({ stock, type: t.type, price: t.price, shares: t.shares, feeOverride: t.fee, date: t.date, note: 'JSON 匯入', syncCash, isImported: true, id: t.id });
+            const internalNet = result.transaction.netAmount;
+            if (t.tax !== null) result.transaction.tax = t.tax;
+            if (t.netAmount !== null && Math.abs(t.netAmount - internalNet) > 0.5) {
+                const delta = t.netAmount - internalNet;
+                result.transaction.netAmount = t.netAmount;
+                if (syncCash) state.cash = (Number(state.cash) || 0) + (t.type === 'buy' ? -delta : delta);
+                if (t.type === 'sell' && Number.isFinite(result.transaction.realizedPnl)) {
+                    result.transaction.realizedPnl += delta;
+                    stock.realizedPnl = (Number(stock.realizedPnl) || 0) + delta;
+                }
+            }
+            if (typeof recalculateStockFromTransactions === 'function') recalculateStockFromTransactions(stock);
+            imported++;
+        } catch (e) { failed.push({ id: t.id, reason: e.message || '匯入失敗' }); }
+    }
+    if (typeof balanceWeights === 'function') balanceWeights();
+    saveState();
+    return { ok: true, imported, skippedDup, failed, errors: [] };
+}
+
+function handlePasteJsonImport() {
+    const input = document.getElementById('paste-json-input');
+    const status = document.getElementById('paste-json-status');
+    const syncEl = document.getElementById('paste-json-sync-cash');
+    if (!input) return;
+    const result = importPastedTrades(input.value, { syncCash: syncEl ? syncEl.checked : true });
+    if (!result.ok) {
+        if (status) status.innerText = `匯入失敗：${result.errors[0] || '格式不符'}`;
+        if (typeof showToast === 'function') showToast('JSON 格式不符，未匯入任何資料');
+        return;
+    }
+    const parts = [`已匯入 ${result.imported} 筆`];
+    if (result.skippedDup) parts.push(`略過重複 ${result.skippedDup} 筆`);
+    if (result.failed.length) parts.push(`失敗 ${result.failed.length} 筆（${result.failed[0].reason}）`);
+    if (status) status.innerText = parts.join('，');
+    if (typeof showToast === 'function') showToast(parts.join('，'));
+    if (result.imported > 0) input.value = '';
+    if (typeof renderTradeTab === 'function') renderTradeTab();
+    if (typeof updateAllData === 'function') updateAllData();
+    // renderTradeTab 會重繪整個交易頁（狀態列隨之消失），結果改以 toast 為準；狀態列僅在原地保留失敗訊息
+    const statusAfter = document.getElementById('paste-json-status');
+    if (statusAfter && result.failed.length) statusAfter.innerText = parts.join('，');
+}
+
 // ---------- 庫存 CSV 建立底倉（與券商交易明細匯入是不同格式、不同按鍵） ----------
 // 格式：股票名稱,股數,總損益,交易別,成交均價,市價,現值,付出成本,預估損益,報酬率,幣別
 // 檔案尾端的總計列（總預估損益／總預估現值／總融資金額…）不是持股，解析時略過。

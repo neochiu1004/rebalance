@@ -562,6 +562,58 @@ test('個股明細有持股趨勢區（圖+表）在每日列表下方', () => {
     assert(indexHtml.indexOf('id="holding-trend-section"') < indexHtml.indexOf('id="transaction-list-container"'), '趨勢區應在單筆明細上方');
 });
 
+// ---------- 貼上 JSON 匯入（assets.js parsePastedTrades / importPastedTrades） ----------
+test('parsePastedTrades 驗證、中文買賣對照與包裝格式', () => {
+    const ok = run(`parsePastedTrades(${JSON.stringify(JSON.stringify([{ id: '20261202-k03Nm', date: '2026-12-02', symbol: '00631L', name: '元大台灣50正2', type: '現賣', shares: 230, price: 28.45 }]))})`);
+    assert(ok.ok && ok.trades.length === 1 && ok.trades[0].type === 'sell', '現賣應對照為 sell');
+    const wrapped = run(`parsePastedTrades(${JSON.stringify(JSON.stringify({ trades: [{ id: 'a1', date: '2026-12-01', symbol: '0050', type: 'buy', shares: 10, price: 50 }] }))})`);
+    assert(wrapped.ok && wrapped.trades[0].type === 'buy', '{trades:[...]} 包裝應可解析');
+    assert(run(`parsePastedTrades('not json')`).ok === false, '壞 JSON 應不通過');
+    assert(run(`parsePastedTrades(${JSON.stringify(JSON.stringify([{ id: 'a1', date: '2026-12-01', symbol: '0050', type: 'buy', shares: 0, price: 50 }]))})`).ok === false, '股數 0 應不通過');
+    assert(run(`parsePastedTrades(${JSON.stringify(JSON.stringify([{ id: 'bad id!', date: '2026-12-01', symbol: '0050', type: 'buy', shares: 10, price: 50 }]))})`).ok === false, 'id 含非法字元應不通過');
+    assert(run(`parsePastedTrades(${JSON.stringify(JSON.stringify([{ id: 'a1', date: '2026/12/01', symbol: '0050', type: 'buy', shares: 10, price: 50 }]))})`).ok === false, '日期格式錯誤應不通過');
+});
+test('importPastedTrades 買進同步現金、重複貼上自動略過', () => {
+    const before = run(`JSON.stringify({ stocks: state.stocks, cash: state.cash })`);
+    try {
+        run(`state.stocks = []; state.cash = 100000;`);
+        const text = JSON.stringify([{ id: 't-buy-1', date: '2026-12-01', symbol: '0050', name: '元大台灣50', type: 'buy', shares: 100, price: 100 }]);
+        const r = run(`importPastedTrades(${JSON.stringify(text)}, { syncCash: true })`);
+        assert(r.ok && r.imported === 1 && r.skippedDup === 0, '首次匯入應入 1 筆: ' + JSON.stringify(r));
+        // 費用照 app 規則：floor(10000 × 0.1425% × 2.8折) = 3，淨付 10003
+        approx(run(`state.cash`), 89997, 0.001, '買進應同步扣現金（含手續費）');
+        assert(run(`state.stocks.find(s => s.symbol === '0050').shares`) === 100, '股數應為 100');
+        const r2 = run(`importPastedTrades(${JSON.stringify(text)}, { syncCash: true })`);
+        assert(r2.imported === 0 && r2.skippedDup === 1, '重複貼上應略過');
+        approx(run(`state.cash`), 89997, 0.001, '重複匯入不應再扣現金');
+    } finally {
+        run(`(() => { const b = JSON.parse(${JSON.stringify(before)}); state.stocks = b.stocks; state.cash = b.cash; })()`);
+    }
+});
+test('importPastedTrades 賣出不勾同步現金時現金不動、netAmount 以 JSON 為準', () => {
+    const before = run(`JSON.stringify({ stocks: state.stocks, cash: state.cash })`);
+    try {
+        run(`state.stocks = []; state.cash = 50000;`);
+        const buy = JSON.stringify([{ id: 't-b2', date: '2026-12-01', symbol: '0050', name: '元大台灣50', type: 'buy', shares: 100, price: 100 }]);
+        run(`importPastedTrades(${JSON.stringify(buy)}, { syncCash: false })`);
+        approx(run(`state.cash`), 50000, 0.001, '不同步時買進不扣現金');
+        const sell = JSON.stringify([{ id: 't-s2', date: '2026-12-02', symbol: '0050', name: '元大台灣50', type: 'sell', shares: 40, price: 120, netAmount: 4700 }]);
+        const r = run(`importPastedTrades(${JSON.stringify(sell)}, { syncCash: false })`);
+        assert(r.ok && r.imported === 1, '賣出應入 1 筆');
+        assert(run(`state.stocks.find(s => s.symbol === '0050').shares`) === 60, '賣出後股數應為 60');
+        approx(run(`state.cash`), 50000, 0.001, '不同步時賣出現金不動');
+        assert(run(`state.stocks.find(s => s.symbol === '0050').transactions.find(t => t.id === 't-s2').netAmount`) === 4700, '交易淨收付應以 JSON 為準');
+    } finally {
+        run(`(() => { const b = JSON.parse(${JSON.stringify(before)}); state.stocks = b.stocks; state.cash = b.cash; })()`);
+    }
+});
+test('貼上 JSON 匯入區塊存在於交易頁（trade.js 結構）', () => {
+    const tradeJs = fs.readFileSync(path.join(root, 'trade.js'), 'utf8');
+    assert(tradeJs.includes('id="paste-json-input"'), '缺少貼上輸入框');
+    assert(tradeJs.includes('id="paste-json-sync-cash"'), '缺少同步現金勾選');
+    assert(tradeJs.includes('onclick="handlePasteJsonImport()"'), '缺少匯入按鈕');
+});
+
 // ---------- 水位模擬（rebalance.js computeWaterLevelSimulation） ----------
 test('computeWaterLevelSimulation 滑到目前水位 → 變動為 0', () => {
     const r = run(`computeWaterLevelSimulation(200000, 800000, 20)`);
