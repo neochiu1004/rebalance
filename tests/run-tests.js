@@ -611,7 +611,19 @@ test('貼上 JSON 匯入區塊存在於交易頁（trade.js 結構）', () => {
     const tradeJs = fs.readFileSync(path.join(root, 'trade.js'), 'utf8');
     assert(tradeJs.includes('id="paste-json-input"'), '缺少貼上輸入框');
     assert(tradeJs.includes('id="paste-json-sync-cash"'), '缺少同步現金勾選');
-    assert(tradeJs.includes('onclick="handlePasteJsonImport()"'), '缺少匯入按鈕');
+    assert(tradeJs.includes('onclick="handlePasteJsonImport()"'), '缺少手動匯入按鈕');
+    assert(tradeJs.includes('onclick="handleClipboardImport()"'), '缺少一鍵貼上並匯入按鈕');
+    assert(tradeJs.includes('id="paste-json-manual"'), '缺少手動貼上備援區');
+    assert(tradeJs.includes('onclick="toggleManualPaste()"'), '缺少手動貼上切換');
+});
+test('buildPasteImportPreview 確認預覽每筆一行', () => {
+    const lines = run(`buildPasteImportPreview(parsePastedTrades(${JSON.stringify(JSON.stringify([
+        { id: 'p1', date: '2026-12-02', symbol: '00631L', name: '元大台灣50正2', type: 'sell', shares: 230, price: 28.45 },
+        { id: 'p2', date: '2026-12-02', symbol: '0050', name: '元大台灣50', type: 'buy', shares: 100, price: 50 }
+    ]))}).trades)`);
+    assert(lines.length === 2, '應有兩行預覽');
+    assert(lines[0] === '00631L 元大台灣50正2 賣 230 股 @28.45', '賣出預覽行格式不符: ' + lines[0]);
+    assert(lines[1] === '0050 元大台灣50 買 100 股 @50', '買進預覽行格式不符: ' + lines[1]);
 });
 
 // ---------- 水位模擬（rebalance.js computeWaterLevelSimulation） ----------

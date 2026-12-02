@@ -1602,6 +1602,52 @@ function handlePasteJsonImport() {
     if (statusAfter && result.failed.length) statusAfter.innerText = parts.join('，');
 }
 
+// 一鍵匯入的確認預覽（純函數，可測試）：每筆一行「代號 名稱 買/賣 股數 @單價」
+function buildPasteImportPreview(trades) {
+    return (trades || []).map(t => `${t.symbol} ${t.name} ${t.type === 'buy' ? '買' : '賣'} ${t.shares} 股 @${t.price}`);
+}
+
+function toggleManualPaste(forceShow) {
+    const el = document.getElementById('paste-json-manual');
+    if (!el) return;
+    if (forceShow === true) el.classList.remove('hidden');
+    else el.classList.toggle('hidden');
+}
+
+// 一鍵匯入：讀剪貼簿 → 驗證 → 跳確認 → 匯入。讀不到剪貼簿時展開手動貼上備援。
+async function handleClipboardImport() {
+    const status = document.getElementById('paste-json-status');
+    const syncEl = document.getElementById('paste-json-sync-cash');
+    const syncCash = syncEl ? syncEl.checked : true;
+    let text = '';
+    try {
+        if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') throw new Error('unsupported');
+        text = await navigator.clipboard.readText();
+    } catch {
+        toggleManualPaste(true);
+        if (status) status.innerText = '無法讀取剪貼簿，請改用手動貼上';
+        if (typeof showToast === 'function') showToast('無法讀取剪貼簿，已展開手動貼上');
+        return;
+    }
+    const parsed = parsePastedTrades(text);
+    if (!parsed.ok) {
+        if (status) status.innerText = `剪貼簿內容不是有效的成交 JSON${parsed.errors[0] ? `：${parsed.errors[0]}` : ''}`;
+        if (typeof showToast === 'function') showToast('剪貼簿內容不是有效的成交 JSON');
+        return;
+    }
+    const preview = buildPasteImportPreview(parsed.trades).join('\n');
+    if (!confirm(`要匯入以下 ${parsed.trades.length} 筆成交嗎？\n\n${preview}`)) return;
+    const result = importPastedTrades(text, { syncCash });
+    const parts = [`已匯入 ${result.imported} 筆`];
+    if (result.skippedDup) parts.push(`略過重複 ${result.skippedDup} 筆`);
+    if (result.failed.length) parts.push(`失敗 ${result.failed.length} 筆（${result.failed[0].reason}）`);
+    if (typeof showToast === 'function') showToast(parts.join('，'));
+    if (typeof renderTradeTab === 'function') renderTradeTab();
+    if (typeof updateAllData === 'function') updateAllData();
+    const statusAfter = document.getElementById('paste-json-status');
+    if (statusAfter) statusAfter.innerText = parts.join('，');
+}
+
 // ---------- 庫存 CSV 建立底倉（與券商交易明細匯入是不同格式、不同按鍵） ----------
 // 格式：股票名稱,股數,總損益,交易別,成交均價,市價,現值,付出成本,預估損益,報酬率,幣別
 // 檔案尾端的總計列（總預估損益／總預估現值／總融資金額…）不是持股，解析時略過。

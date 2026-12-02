@@ -160,15 +160,21 @@ function renderTradeTab() {
 
             <!-- 貼上 JSON 匯入區塊（信件成交，委託單號防重） -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-                <h3 class="text-sm font-bold text-slate-800">貼上 JSON 匯入</h3>
-                <p class="text-xs text-slate-400 mt-1">把成交 JSON 整段貼上（例如 Telegram 收到的那段），重複貼上會以委託單號自動略過已匯入的。</p>
-                <textarea id="paste-json-input" rows="4" placeholder='[{"id":"20261202-k03Nm","date":"2026-12-02","symbol":"00631L","name":"元大台灣50正2","type":"sell","shares":230,"price":28.45}]' class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-xs focus:outline-none mt-3"></textarea>
+                <h3 class="text-sm font-bold text-slate-800">匯入成交 JSON</h3>
+                <p class="text-xs text-slate-400 mt-1">在 Telegram 複製 JSON 後，按下方按鈕讀取剪貼簿，確認後匯入；重複匯入會以委託單號自動略過。</p>
+                <button type="button" onclick="handleClipboardImport()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition-colors mt-3">📋 貼上並匯入</button>
                 <div class="flex items-center justify-between mt-3">
                     <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
                         <input id="paste-json-sync-cash" type="checkbox" checked class="w-4 h-4 accent-slate-900">
                         同步現金（買扣、賣加）
                     </label>
-                    <button type="button" onclick="handlePasteJsonImport()" class="bg-slate-900 text-white text-xs font-bold py-2 px-5 rounded-lg">匯入</button>
+                    <button type="button" onclick="toggleManualPaste()" class="text-xs font-semibold text-slate-400 underline">手動貼上</button>
+                </div>
+                <div id="paste-json-manual" class="hidden">
+                    <textarea id="paste-json-input" rows="4" placeholder='[{"id":"20261202-k03Nm","date":"2026-12-02","symbol":"00631L","name":"元大台灣50正2","type":"sell","shares":230,"price":28.45}]' class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-xs focus:outline-none mt-3"></textarea>
+                    <div class="flex justify-end mt-2">
+                        <button type="button" onclick="handlePasteJsonImport()" class="bg-slate-900 text-white text-xs font-bold py-2 px-5 rounded-lg">匯入</button>
+                    </div>
                 </div>
                 <div id="paste-json-status" class="text-xs font-semibold text-slate-400 mt-2"></div>
             </div>
