@@ -246,6 +246,73 @@ function renderWaterSim(metrics) {
     }
 }
 
+// 純函數：給目前股票市值 S、現金 C、現價漲跌幅 p%，算模擬後股票市值／總資產／水位與總資產變化
+// 公式：S' = S × (1 + p/100)；總資產' = S' + C；水位' = S' / 總資產'；變化 = S' − S
+function computePriceChangeSimulation(stockValue, cash, changePct) {
+    const S = Number(stockValue), C = Number(cash), p = Number(changePct);
+    if (![S, C, p].every(Number.isFinite) || S < 0 || C < 0 || p < -100) return null;
+    const total = S + C;
+    if (total <= 0) return null;
+    const currentPct = (S / total) * 100;
+    if (S <= 0) {
+        return { canSimulate: false, currentPct, stockValue: S, cash: C, changePct: p, simStockValue: 0, simTotal: C, simPct: 0, changeAmount: 0 };
+    }
+    const simStockValue = S * (1 + p / 100);
+    const simTotal = simStockValue + C;
+    return {
+        canSimulate: true, currentPct, stockValue: S, cash: C, changePct: p,
+        simStockValue, simTotal,
+        simPct: simTotal > 0 ? (simStockValue / simTotal) * 100 : 0,
+        changeAmount: simStockValue - S
+    };
+}
+
+let priceSimPct = 0; // 只存頁面記憶體，離開／重整即回到 0%；絕不寫入 state 或 localStorage
+
+function setPriceSimPct(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    priceSimPct = Math.min(30, Math.max(-30, v));
+    renderPriceSim();
+}
+
+function renderPriceSim(metrics) {
+    const slider = document.getElementById('price-sim-slider');
+    if (!slider) return;
+    if (!metrics) metrics = calculatePortfolioState();
+    const S = Number(metrics.totalDisplayStockValue) || 0;
+    const C = Number(state.cash) || 0;
+    priceSimPct = Math.min(30, Math.max(-30, priceSimPct));
+    slider.value = priceSimPct;
+
+    const pctText = document.getElementById('price-sim-pct-text');
+    const levelEl = document.getElementById('price-sim-level');
+    const totalEl = document.getElementById('price-sim-total');
+    const changeEl = document.getElementById('price-sim-change');
+    const noteEl = document.getElementById('price-sim-note');
+    if (pctText) {
+        pctText.innerText = `${priceSimPct > 0 ? '+' : ''}${priceSimPct.toFixed(1)}%`;
+        pctText.className = `text-4xl sm:text-5xl font-black tracking-tight ${priceSimPct > 0 ? 'text-emerald-600' : priceSimPct < 0 ? 'text-rose-600' : 'text-slate-900'}`;
+    }
+
+    const sim = computePriceChangeSimulation(S, C, priceSimPct);
+    if (!sim || !sim.canSimulate) {
+        if (levelEl) levelEl.innerText = '—';
+        if (totalEl) totalEl.innerText = '—';
+        if (changeEl) { changeEl.innerText = '—'; changeEl.className = 'text-xl sm:text-2xl font-black text-slate-900 tracking-tight'; }
+        if (noteEl) { noteEl.innerText = '目前沒有持股，無法模擬現價漲跌'; noteEl.classList.remove('hidden'); }
+        return;
+    }
+    if (noteEl) { noteEl.innerText = ''; noteEl.classList.add('hidden'); }
+    if (levelEl) levelEl.innerText = `${sim.simPct.toFixed(1)}%`;
+    if (totalEl) totalEl.innerText = fmt(sim.simTotal);
+    if (changeEl) {
+        const amt = sim.changeAmount;
+        changeEl.innerText = Math.abs(amt) < 0.5 ? '0（現價不變）' : `${amt > 0 ? '+' : '−'}NT$${fmt(Math.abs(amt))}`;
+        changeEl.className = `text-xl sm:text-2xl font-black tracking-tight ${Math.abs(amt) < 0.5 ? 'text-slate-900' : amt > 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+    }
+}
+
 function renderRebalanceResult(metrics) {
     if (!metrics) metrics = calculatePortfolioState();
     const actionList = document.getElementById('action-list');
@@ -446,6 +513,7 @@ function renderRebalanceResult(metrics) {
 
     actionList.innerHTML = actionsHTML;
     renderWaterSim(metrics);
+    renderPriceSim(metrics);
 }
 
 function renderTargetStockWeights() {
