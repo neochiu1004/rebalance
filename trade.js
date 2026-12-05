@@ -436,6 +436,14 @@ async function submitTradeForm(e) {
 }
 
 // 渲染全域歷史紀錄
+// 純函數：成交價與現價的價差（金額與 %）。現價缺失／無效回 null，畫面就不顯示價差。
+function computeTxPriceDiff(txPrice, currentPrice) {
+    const tx = Number(txPrice), cur = Number(currentPrice);
+    if (!Number.isFinite(tx) || tx <= 0 || !Number.isFinite(cur) || cur <= 0) return null;
+    const diff = cur - tx;
+    return { diff, diffPct: (diff / tx) * 100, currentPrice: cur };
+}
+
 function renderGlobalTradeHistory() {
     const container = document.getElementById('global-trade-history');
     const countEl = document.getElementById('global-history-count');
@@ -454,6 +462,10 @@ function renderGlobalTradeHistory() {
     container.innerHTML = allTrans.map(t => {
         const isBuy = t.type === 'buy' || t.type === '買進';
         const typeColor = isBuy ? 'text-red-600 bg-red-50' : 'text-green-600 bg-green-50';
+        const stock = state.stocks[t.sIdx];
+        const diffInfo = computeTxPriceDiff(t.price, stock ? stock.price : 0);
+        const diffHtml = diffInfo ? `
+                    <div class="text-xs font-bold mt-0.5 ${diffInfo.diff > 0 ? 'text-emerald-600' : diffInfo.diff < 0 ? 'text-rose-600' : 'text-slate-500'}">價差 ${diffInfo.diff > 0 ? '+' : ''}${diffInfo.diff.toFixed(2)}（${diffInfo.diffPct > 0 ? '+' : ''}${diffInfo.diffPct.toFixed(1)}%）</div>` : '';
         return `
             <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex justify-between items-center">
                 <div>
@@ -464,8 +476,9 @@ function renderGlobalTradeHistory() {
                     <div class="text-xs text-slate-500 space-x-2">
                         <span>${escapeHtml(t.date)}</span>
                         <span>成交: ${escapeHtml(String(t.price ?? ''))}</span>
+                        <span>現價: ${diffInfo ? escapeHtml(String(diffInfo.currentPrice)) : '—'}</span>
                         <span>股數: ${escapeHtml(String(t.shares ?? ''))}</span>
-                    </div>
+                    </div>${diffHtml}
                 </div>
                 <div class="text-right">
                     <button onclick="deleteGlobalTransaction(${t.sIdx}, '${t.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1">

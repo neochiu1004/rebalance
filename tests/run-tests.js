@@ -616,6 +616,25 @@ test('貼上 JSON 匯入區塊存在於交易頁（trade.js 結構）', () => {
     assert(tradeJs.includes('id="paste-json-manual"'), '缺少手動貼上備援區');
     assert(tradeJs.includes('onclick="toggleManualPaste()"'), '缺少手動貼上切換');
 });
+test('computeTxPriceDiff 價差金額與 %（已知答案、正負號、現價缺失）', () => {
+    const up = run(`computeTxPriceDiff(28.45, 29.10)`);
+    approx(up.diff, 0.65, 0.001, '價差 +0.65');
+    approx(up.diffPct, 0.65 / 28.45 * 100, 0.001, '價差約 +2.3%');
+    const down = run(`computeTxPriceDiff(29.07, 28.00)`);
+    approx(down.diff, -1.07, 0.001, '價差 −1.07');
+    assert(down.diffPct < 0, '下跌時 % 應為負');
+    const flat = run(`computeTxPriceDiff(50, 50)`);
+    approx(flat.diff, 0, 0.001, '同價價差 0');
+    assert(run(`computeTxPriceDiff(28.45, 0)`) === null, '現價 0 回 null');
+    assert(run(`computeTxPriceDiff(28.45, undefined)`) === null, '現價缺失回 null');
+    assert(run(`computeTxPriceDiff(0, 29)`) === null, '成交價 0 回 null');
+});
+test('全域交易歷史顯示現價與價差（trade.js 結構）', () => {
+    const tradeJs = fs.readFileSync(path.join(root, 'trade.js'), 'utf8');
+    assert(tradeJs.includes('computeTxPriceDiff(t.price'), '全域歷史應以成交價與持股現價算價差');
+    assert(tradeJs.includes('現價: '), '全域歷史應顯示現價');
+    assert(tradeJs.includes('價差 '), '全域歷史應顯示價差');
+});
 test('buildPasteImportPreview 確認預覽每筆一行', () => {
     const lines = run(`buildPasteImportPreview(parsePastedTrades(${JSON.stringify(JSON.stringify([
         { id: 'p1', date: '2026-12-02', symbol: '00631L', name: '元大台灣50正2', type: 'sell', shares: 230, price: 28.45 },
