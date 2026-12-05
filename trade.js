@@ -465,7 +465,7 @@ function renderGlobalTradeHistory() {
         const stock = state.stocks[t.sIdx];
         const diffInfo = computeTxPriceDiff(t.price, stock ? stock.price : 0);
         const diffHtml = diffInfo ? `
-                    <div class="text-xs font-bold mt-0.5 ${diffInfo.diff > 0 ? 'text-emerald-600' : diffInfo.diff < 0 ? 'text-rose-600' : 'text-slate-500'}">價差 ${diffInfo.diff > 0 ? '+' : ''}${diffInfo.diff.toFixed(2)}（${diffInfo.diffPct > 0 ? '+' : ''}${diffInfo.diffPct.toFixed(1)}%）</div>` : '';
+                    <div class="text-xs font-bold ${diffInfo.diff > 0 ? 'text-emerald-600' : diffInfo.diff < 0 ? 'text-rose-600' : 'text-slate-500'}">價差 ${diffInfo.diff > 0 ? '+' : ''}${diffInfo.diff.toFixed(2)}（${diffInfo.diffPct > 0 ? '+' : ''}${diffInfo.diffPct.toFixed(1)}%）</div>` : '';
         return `
             <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex justify-between items-center">
                 <div>
@@ -476,14 +476,17 @@ function renderGlobalTradeHistory() {
                     <div class="text-xs text-slate-500 space-x-2">
                         <span>${escapeHtml(t.date)}</span>
                         <span>成交: ${escapeHtml(String(t.price ?? ''))}</span>
-                        <span>現價: ${diffInfo ? escapeHtml(String(diffInfo.currentPrice)) : '—'}</span>
                         <span>股數: ${escapeHtml(String(t.shares ?? ''))}</span>
-                    </div>${diffHtml}
+                    </div>
                 </div>
-                <div class="text-right">
-                    <button onclick="deleteGlobalTransaction(${t.sIdx}, '${t.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    </button>
+                <div class="text-right shrink-0 ml-3">
+                    <div class="flex items-center justify-end">
+                        <span class="text-[10px] font-bold text-slate-400 mr-1">現價</span>
+                        <button onclick="deleteGlobalTransaction(${t.sIdx}, '${t.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                    <div class="text-xl font-black text-slate-900 leading-tight">${diffInfo ? escapeHtml(String(diffInfo.currentPrice)) : '—'}</div>${diffHtml}
                 </div>
             </div>
         `;

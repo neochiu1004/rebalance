@@ -632,8 +632,10 @@ test('computeTxPriceDiff 價差金額與 %（已知答案、正負號、現價�
 test('全域交易歷史顯示現價與價差（trade.js 結構）', () => {
     const tradeJs = fs.readFileSync(path.join(root, 'trade.js'), 'utf8');
     assert(tradeJs.includes('computeTxPriceDiff(t.price'), '全域歷史應以成交價與持股現價算價差');
-    assert(tradeJs.includes('現價: '), '全域歷史應顯示現價');
+    assert(tradeJs.includes('>現價</span>'), '全域歷史右側應有現價標籤');
+    assert(tradeJs.includes('text-xl font-black text-slate-900 leading-tight'), '現價應為右側大字');
     assert(tradeJs.includes('價差 '), '全域歷史應顯示價差');
+    assert(!tradeJs.includes('現價: ${diffInfo'), '左側資訊列不應再有小字現價');
 });
 test('buildPasteImportPreview 確認預覽每筆一行', () => {
     const lines = run(`buildPasteImportPreview(parsePastedTrades(${JSON.stringify(JSON.stringify([
