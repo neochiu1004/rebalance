@@ -637,6 +637,53 @@ test('全域交易歷史顯示現價與價差（trade.js 結構）', () => {
     assert(tradeJs.includes('價差 '), '全域歷史應顯示價差');
     assert(!tradeJs.includes('現價: ${diffInfo'), '左側資訊列不應再有小字現價');
 });
+const BROKER_CSV_TODAY = '﻿股名,日期,成交股數,淨收付,成交單價,成交價金,手續費,交易稅,稅款,委託書號,幣別,備註\n'
+    + '元大台灣50正2,2026/12/07,800,"-20,704",25.87,"20,696",8,0,0,k03p7,台幣,\n'
+    + '群益臺灣加權正2,2026/12/07,"3,000","-24,939",8.31,"24,930",9,0,0,AF287,台幣,';
+test('parseBrokerCsvText 券商格式買進兩筆（2026-12-07 已知答案）', () => {
+    const r = run(`parseBrokerCsvText(${JSON.stringify(BROKER_CSV_TODAY)})`);
+    assert(r.ok === true, '格式應通過');
+    assert(r.trades.length === 2 && r.skipped === 0, '應解析 2 筆、跳過 0 筆');
+    const a = r.trades[0], b = r.trades[1];
+    assert(a.id === '20261207-k03p7' && a.date === '2026-12-07' && a.type === 'buy', '第一筆 id/日期/買進');
+    assert(a.shares === 800 && a.price === 25.87 && a.fee === 8 && a.tax === 0 && a.netAmount === 20704, '第一筆金額欄位');
+    assert(b.id === '20261207-AF287' && b.type === 'buy' && b.shares === 3000 && b.netAmount === 24939, '第二筆');
+});
+test('parseBrokerCsvText 賣出筆（2026-12-04 券商實際值）', () => {
+    const csv = '股名,日期,成交股數,淨收付,成交單價,成交價金,手續費,交易稅,稅款,委託書號,幣別,備註\n'
+        + '元大台灣50正2,2026/12/04,"1,000","29,030",29.07,"29,070",11,29,29,AB516,台幣,';
+    const r = run(`parseBrokerCsvText(${JSON.stringify(csv)})`);
+    assert(r.ok && r.trades.length === 1, '應解析 1 筆');
+    const t = r.trades[0];
+    assert(t.type === 'sell' && t.id === '20261204-AB516' && t.netAmount === 29030 && t.tax === 29, '賣出判定與金額');
+});
+test('parseBrokerCsvText 缺必要欄位整份拒絕', () => {
+    const csv = '股名,日期,成交股數,成交單價\n元大台灣50正2,2026/12/07,800,25.87';
+    const r = run(`parseBrokerCsvText(${JSON.stringify(csv)})`);
+    assert(r.ok === false, '缺欄位應拒絕');
+    assert(r.missing.includes('委託書號') && r.missing.includes('淨收付'), 'missing 應列出缺的欄位');
+    assert(r.trades.length === 0, '拒絕時不產出任何交易');
+});
+test('parseBrokerCsvText 淨收付驗算不過跳過該筆', () => {
+    const csv = '股名,日期,成交股數,淨收付,成交單價,成交價金,手續費,交易稅,稅款,委託書號,幣別,備註\n'
+        + '元大台灣50正2,2026/12/07,800,"-20,000",25.87,"20,696",8,0,0,k03p7,台幣,\n'
+        + '群益臺灣加權正2,2026/12/07,"3,000","-24,939",8.31,"24,930",9,0,0,AF287,台幣,';
+    const r = run(`parseBrokerCsvText(${JSON.stringify(csv)})`);
+    assert(r.ok && r.trades.length === 1 && r.skipped === 1, '驗算不過跳過 1 筆、保留 1 筆');
+    assert(r.trades[0].id === '20261207-AF287', '保留的是驗算正確的那筆');
+});
+test('importBrokerCsvText 匯入同步現金且與 JSON 同 id 防重', () => {
+    run(`state.stocks = []; state.watchStocks = []; state.cash = 1000000;`);
+    const cash0 = run(`state.cash`);
+    const r1 = run(`importBrokerCsvText(${JSON.stringify(BROKER_CSV_TODAY)})`);
+    assert(r1.ok && r1.imported === 2, '第一次匯入 2 筆');
+    approx(run(`state.cash`), cash0 - 20704 - 24939, 0.001, '買進照淨收付扣現金');
+    const r2 = run(`importBrokerCsvText(${JSON.stringify(BROKER_CSV_TODAY)})`);
+    assert(r2.imported === 0 && r2.skippedDup === 2, '同檔重匯應全部判重複');
+    approx(run(`state.cash`), cash0 - 20704 - 24939, 0.001, '重複匯入不再扣現金');
+    const r3 = run(`importBrokerCsvText('股名,日期\\n元大台灣50正2,2026/12/07')`);
+    assert(r3.ok === false, '格式不符回 ok:false');
+});
 test('buildPasteImportPreview 確認預覽每筆一行', () => {
     const lines = run(`buildPasteImportPreview(parsePastedTrades(${JSON.stringify(JSON.stringify([
         { id: 'p1', date: '2026-12-02', symbol: '00631L', name: '元大台灣50正2', type: 'sell', shares: 230, price: 28.45 },

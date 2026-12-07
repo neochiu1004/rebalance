@@ -1428,70 +1428,114 @@ function addImportedWatchStock(symbol, name) {
     }
 }
 
+// ---------- 券商 CSV 匯入（只接受券商成交明細格式；以委託書號 id 防重，照淨收付同步現金） ----------
+const BROKER_CSV_REQUIRED_HEADERS = ['股名', '日期', '成交股數', '淨收付', '成交單價', '成交價金', '手續費', '交易稅', '委託書號'];
+
+// 純函數：嚴格解析券商成交明細 CSV。標題缺任一必要欄位 → 整份拒絕（ok:false＋missing）。
+// 每筆：買賣看淨收付正負（負=買、正=賣），並驗算淨收付與價金/手續費/交易稅的關係，差 >1 元跳過該筆。
+function parseBrokerCsvText(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) return { ok: false, missing: BROKER_CSV_REQUIRED_HEADERS.slice(), trades: [], skipped: 0 };
+    const headers = parseBrokerCsvLine(lines[0]).map(h => String(h || '').trim());
+    const missing = BROKER_CSV_REQUIRED_HEADERS.filter(h => !headers.includes(h));
+    if (missing.length) return { ok: false, missing, trades: [], skipped: 0 };
+    const at = name => headers.indexOf(name);
+    const idxName = at('股名'), idxDate = at('日期'), idxShares = at('成交股數'), idxNet = at('淨收付');
+    const idxPrice = at('成交單價'), idxAmount = at('成交價金'), idxFee = at('手續費'), idxTax = at('交易稅'), idxOrder = at('委託書號');
+    const trades = [];
+    let skipped = 0;
+    for (let i = 1; i < lines.length; i++) {
+        const row = parseBrokerCsvLine(lines[i]);
+        const num = index => parseFloat(String(row[index] ?? '').replace(/,/g, ''));
+        const name = String(row[idxName] || '').trim();
+        const date = String(row[idxDate] || '').trim().replace(/\//g, '-');
+        const orderNo = String(row[idxOrder] || '').trim();
+        const shares = Math.round(num(idxShares));
+        const price = Math.abs(num(idxPrice)), amount = Math.abs(num(idxAmount));
+        const fee = num(idxFee), tax = num(idxTax), net = num(idxNet);
+        if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Za-z0-9_-]{1,64}$/.test(orderNo)
+            || !Number.isFinite(shares) || shares <= 0 || !Number.isFinite(price) || price <= 0
+            || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(fee) || fee < 0
+            || !Number.isFinite(tax) || tax < 0 || !Number.isFinite(net) || net === 0) { skipped++; continue; }
+        const type = net < 0 ? 'buy' : 'sell';
+        const expected = type === 'buy' ? amount + fee : amount - fee - tax;
+        if (Math.abs(Math.abs(net) - expected) > 1) { skipped++; continue; }
+        trades.push({ id: `${date.replace(/-/g, '')}-${orderNo}`, date, name, type, shares, price, amount, fee, tax, netAmount: Math.abs(net) });
+    }
+    return { ok: true, missing: [], trades, skipped };
+}
+
+function importBrokerCsvText(text) {
+    const parsed = parseBrokerCsvText(text);
+    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, skipped: 0, failed: [], missing: parsed.missing };
+    let imported = 0, skippedDup = 0;
+    const failed = [];
+    for (const t of parsed.trades) {
+        const symbol = resolveImportedSymbol(t.name);
+        let stock = state.stocks.find(s => (symbol && s.symbol === symbol) || s.name === t.name);
+        if (!stock) {
+            stock = { symbol, name: t.name, shares: 0, price: t.price, costPrice: 0, paidCost: 0, beta: t.name.includes('正2') ? 2 : 1, targetWeight: isETF(symbol, t.name) ? 1 : 0, isLocked: !isETF(symbol, t.name), transactions: [] };
+            state.stocks.push(stock);
+        }
+        if ((stock.transactions || []).some(x => x.id === t.id)) { skippedDup++; continue; }
+        try {
+            const result = applyTransaction({ stock, type: t.type, price: t.price, shares: t.shares, feeOverride: t.fee, date: t.date, note: 'CSV 匯入', syncCash: true, isImported: true, id: t.id });
+            const internalNet = result.transaction.netAmount;
+            result.transaction.tax = t.tax;
+            if (Math.abs(t.netAmount - internalNet) > 0.5) {
+                const delta = t.netAmount - internalNet;
+                result.transaction.netAmount = t.netAmount;
+                state.cash = (Number(state.cash) || 0) + (t.type === 'buy' ? -delta : delta);
+                if (t.type === 'sell' && Number.isFinite(result.transaction.realizedPnl)) {
+                    result.transaction.realizedPnl += delta;
+                    stock.realizedPnl = (Number(stock.realizedPnl) || 0) + delta;
+                }
+            }
+            if (typeof recalculateStockFromTransactions === 'function') recalculateStockFromTransactions(stock);
+            addImportedWatchStock(symbol, t.name);
+            imported++;
+        } catch (e) { failed.push({ id: t.id, reason: e.message || '匯入失敗' }); }
+    }
+    if (typeof balanceWeights === 'function') balanceWeights();
+    saveState();
+    return { ok: true, imported, skippedDup, skipped: parsed.skipped, failed, missing: [] };
+}
+
 function handleCSVUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    
+
     const btn = e.target.previousElementSibling;
     let oriBtnHTML = btn ? btn.innerHTML : '';
     if (btn) {
         btn.innerHTML = `<span>解析匯入中...</span>`;
     }
-    
+
     reader.onload = async (event) => {
         try { if (typeof ensureStockList === 'function') await ensureStockList(); } catch (_) {}
-        const lines = event.target.result.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
-        let processCount = 0, skippedCount = 0;
-        
-        if (lines.length < 2) {
+        const result = importBrokerCsvText(event.target.result);
+        if (!result.ok) {
+            if (typeof showToast === 'function') showToast(`只接受券商成交明細格式（缺少欄位：${result.missing.join('、')}）`);
             resetUpload();
             return;
         }
-
-        const headers = parseBrokerCsvLine(lines.shift() || '');
-        const at = name => headers.indexOf(name);
-        const idxName = at('股名') !== -1 ? at('股名') : at('股票名稱');
-        const idxDate = at('日期'), idxShares = at('成交股數'), idxNet = at('淨收付');
-        const idxPrice = at('成交單價'), idxFee = at('手續費'), idxTax = at('交易稅');
-        if ([idxName, idxShares, idxPrice].some(i => i < 0)) { showToast('找不到券商交易明細欄位'); resetUpload(); return; }
-
-        for (let i = 0; i < lines.length; i++) {
-            const row = parseBrokerCsvLine(lines[i]);
-            const cleanNum = index => parseFloat(String(row[index] || '').replace(/,/g, ''));
-            const name = String(row[idxName] || '').trim(), shares = Math.round(cleanNum(idxShares));
-            const price = Math.abs(cleanNum(idxPrice)), net = cleanNum(idxNet), fee = cleanNum(idxFee), tax = cleanNum(idxTax) || 0;
-            if (!name || !Number.isFinite(shares) || shares <= 0 || !Number.isFinite(price) || price <= 0) { skippedCount++; continue; }
-            const type = tax > 0 ? 'sell' : (net < 0 ? 'buy' : null);
-            if (!type) { skippedCount++; continue; }
-            const symbol = resolveImportedSymbol(name);
-            let stock = state.stocks.find(s => (symbol && s.symbol === symbol) || s.name === name);
-            if (!stock) stock = { symbol, name, shares: 0, price, costPrice: 0, paidCost: 0, beta: name.includes('正2') ? 2 : 1, targetWeight: isETF(symbol, name) ? 1 : 0, isLocked: !isETF(symbol, name), transactions: [] }, state.stocks.push(stock);
-            const id = `csv_${file.name}_${i + 2}`;
-            if (stock.transactions.some(t => t.id === id)) continue;
-            try {
-                const result = applyTransaction({ stock, type, price, shares, feeOverride: Number.isFinite(fee) ? fee : null, date: row[idxDate] || localDateStr(), note: `匯入 ${file.name}`, syncCash: false, isImported: true, id });
-                result.transaction.tax = tax;
-                if (Number.isFinite(net) && net !== 0) result.transaction.netAmount = Math.abs(net);
-                recalculateStockFromTransactions(stock);
-                addImportedWatchStock(symbol, name);
-                processCount++;
-            } catch (_) { skippedCount++; }
-        }
-        
-        if (typeof balanceWeights === 'function') balanceWeights(); 
-        saveState();
         if (typeof renderTargetStockWeights === 'function') renderTargetStockWeights();
         if (typeof renderWatchStocks === 'function') renderWatchStocks();
         if (typeof renderTradeTab === 'function') renderTradeTab();
-        if (typeof showToast === 'function') showToast(`已匯入 ${processCount} 筆交易${skippedCount ? `，略過 ${skippedCount} 筆` : ''}`);
+        const extra = [
+            result.skippedDup ? `重複略過 ${result.skippedDup} 筆` : '',
+            result.skipped ? `格式/驗算略過 ${result.skipped} 筆` : '',
+            result.failed.length ? `失敗 ${result.failed.length} 筆` : ''
+        ].filter(Boolean).join('，');
+        if (typeof showToast === 'function') showToast(`已匯入 ${result.imported} 筆交易${extra ? `，${extra}` : ''}`);
         try {
             await fetchLatestPrices();
         } catch (e) {}
         updateAllData();
         resetUpload();
     };
-    
+
     function resetUpload() {
         if (btn) btn.innerHTML = oriBtnHTML;
         e.target.value = '';
