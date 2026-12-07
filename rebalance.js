@@ -93,7 +93,10 @@ function syncWeightUI() {
         if (s.isLocked) lockedSum += parseFloat(s.targetWeight || 0);
 
         const price = s.price || s.costPrice || 0;
-        const targetValue = targetStockPoolValue * ((parseFloat(s.targetWeight) || 0) / 100);
+        const customSharesForUi = customTargetShares[s.symbol];
+        const targetValue = (customSharesForUi !== undefined && price > 0)
+            ? Math.max(0, Math.round(Number(customSharesForUi) || 0)) * price
+            : targetStockPoolValue * ((parseFloat(s.targetWeight) || 0) / 100);
         const currentValue = s.shares * price;
         const diffValue = targetValue - currentValue;
 
@@ -313,6 +316,69 @@ function renderPriceSim(metrics) {
     }
 }
 
+let customTargetShares = {}; // 只存頁面記憶體：{symbol: 目標總股數}，重整即清除，絕不寫入 state
+
+function setCustomTargetShares(index, value) {
+    const s = state.stocks[index];
+    if (!s || !s.symbol) return;
+    const v = Math.round(Number(value));
+    if (value === '' || value === null || !Number.isFinite(v)) delete customTargetShares[s.symbol];
+    else customTargetShares[s.symbol] = Math.max(0, v);
+    if (typeof updateAllData === 'function') updateAllData();
+}
+
+function clearCustomTargetShares(index) {
+    const s = state.stocks[index];
+    if (s && s.symbol) delete customTargetShares[s.symbol];
+    if (typeof updateAllData === 'function') updateAllData();
+}
+
+// 純函數：調倉建議計算。自訂目標股數的股票先定案（建議股數 = |目標 − 目前|，精確股數），
+// 其餘股票分配剩餘股票池：individual 按目標權重正規化、global 按現值比例分剩餘差額（賣出不超過持有）。
+function computeRebalancePlan(stocks, poolValue, mode, customMap) {
+    const map = customMap || {};
+    const items = (stocks || []).map(s => {
+        const price = Number(s.price) || Number(s.costPrice) || 0;
+        const shares = Number(s.shares) || 0;
+        const currentValue = Math.round(shares * price);
+        const rawCustom = map[s.symbol];
+        const isCustom = rawCustom !== undefined && rawCustom !== null && price > 0;
+        const targetShares = isCustom ? Math.max(0, Math.round(Number(rawCustom) || 0)) : null;
+        return { symbol: s.symbol, price, shares, currentValue, weight: parseFloat(s.targetWeight) || 0, isCustom, targetShares, targetValue: 0, diffValue: 0, suggestShares: 0 };
+    });
+    let customValueSum = 0, customDiffSum = 0;
+    items.forEach(it => {
+        if (!it.isCustom) return;
+        it.targetValue = it.targetShares * it.price;
+        it.diffValue = it.targetValue - it.currentValue;
+        it.suggestShares = Math.abs(it.targetShares - it.shares);
+        customValueSum += it.targetValue;
+        customDiffSum += it.diffValue;
+    });
+    const exceedsPool = customValueSum > poolValue;
+    const others = items.filter(it => !it.isCustom);
+    if (mode === 'global') {
+        const totalCurrent = items.reduce((sum, it) => sum + it.currentValue, 0);
+        const othersCurrent = others.reduce((sum, it) => sum + it.currentValue, 0);
+        const remainingDiff = (poolValue - totalCurrent) - customDiffSum;
+        others.forEach(it => {
+            it.diffValue = othersCurrent > 0 ? remainingDiff * (it.currentValue / othersCurrent) : 0;
+            if (it.diffValue < -it.currentValue) it.diffValue = -it.currentValue;
+            it.targetValue = it.currentValue + it.diffValue;
+            it.suggestShares = it.price > 0 ? Math.round(Math.abs(it.diffValue) / it.price) : 0;
+        });
+    } else {
+        const remainingPool = Math.max(0, poolValue - customValueSum);
+        const totalWeight = others.reduce((sum, it) => sum + it.weight, 0);
+        others.forEach(it => {
+            it.targetValue = totalWeight > 0 ? remainingPool * (it.weight / totalWeight) : 0;
+            it.diffValue = it.targetValue - it.currentValue;
+            it.suggestShares = it.price > 0 ? Math.round(Math.abs(it.diffValue) / it.price) : 0;
+        });
+    }
+    return { items, exceedsPool, customValueSum };
+}
+
 function renderRebalanceResult(metrics) {
     if (!metrics) metrics = calculatePortfolioState();
     const actionList = document.getElementById('action-list');
@@ -360,6 +426,7 @@ function renderRebalanceResult(metrics) {
 
     if (!isDeviated && state.rebalanceMode === 'individual' && metrics.activeTotal > 0) {
         for (let s of state.stocks) {
+            if (customTargetShares[s.symbol] !== undefined) continue;
             const weight = parseFloat(s.targetWeight) || 0;
             if (weight > 0) {
                 const currentPrice = s.price || s.costPrice || 0;
@@ -391,10 +458,11 @@ function renderRebalanceResult(metrics) {
     }
 
     // 6. 建議動作內容渲染
-    const validTargetStocks = state.stocks.filter(s => (parseFloat(s.targetWeight) || 0) > 0);
+    const validTargetStocks = state.stocks.filter(s => (parseFloat(s.targetWeight) || 0) > 0 || customTargetShares[s.symbol] !== undefined);
+    const hasCustomTargets = validTargetStocks.some(s => customTargetShares[s.symbol] !== undefined);
 
     // 💡 空狀態防呆：若無設定任何目標權重 > 0 的股票 (對齊圖片中央虛線卡片)
-    if (validTargetStocks.length === 0 || metrics.totalTargetWeight <= 0) {
+    if (validTargetStocks.length === 0 || (metrics.totalTargetWeight <= 0 && !hasCustomTargets)) {
         actionList.innerHTML = `
         <div class="glass-card p-12 text-center text-slate-400 font-bold text-sm border-2 border-dashed border-slate-200/80 rounded-2xl flex items-center justify-center min-h-[140px] tracking-wide">
             尚未設定任何目標權重
@@ -404,32 +472,21 @@ function renderRebalanceResult(metrics) {
 
     // 有設定目標權重時，渲染詳細調倉試算清單
     let actionsHTML = '';
-    const useGlobalEqually = (state.rebalanceMode === 'global' && metrics.activeStockValue > 0);
-    const globalDiffStock = targetStockPoolValue - metrics.activeStockValue;
+    const planMode = (state.rebalanceMode === 'global' && metrics.activeStockValue > 0) ? 'global' : 'individual';
+    const plan = computeRebalancePlan(validTargetStocks, targetStockPoolValue, planMode, customTargetShares);
 
     let subItemsHTML = '';
     let totalStockDiff = 0;
     let totalBuyNeed = 0;
     let totalSellValue = 0;
-    validTargetStocks.forEach((s) => {
-        const weight = parseFloat(s.targetWeight) || 0;
+    validTargetStocks.forEach((s, planIdx) => {
+        const planItem = plan.items[planIdx];
         const currentPrice = s.price || s.costPrice || 0;
-        const currentValue = Math.round(s.shares * currentPrice); 
-        
-        let diffStock = 0;
-        if (useGlobalEqually) {
-            const currentProportion = currentValue / metrics.activeStockValue;
-            diffStock = globalDiffStock * currentProportion;
-        } else {
-            const normalizedRatio = weight / metrics.totalTargetWeight;
-            const individualTargetValue = targetStockPoolValue * normalizedRatio;
-            diffStock = individualTargetValue - currentValue;
-        }
-        
+        const diffStock = planItem.diffValue;
         totalStockDiff += diffStock;
         const isBuy = diffStock >= 0;
         // 再平衡建議以整股計算，並用同一套交易成本規則估算實際金額。
-        const suggestShares = currentPrice > 0 ? Math.round(Math.abs(diffStock) / currentPrice) : 0;
+        const suggestShares = planItem.suggestShares;
         const suggestedTrade = currentPrice > 0 && suggestShares > 0
             ? calculateTradingCost({ type: isBuy ? 'buy' : 'sell', price: currentPrice, shares: suggestShares, stock: s })
             : { amount: 0, fee: 0, tax: 0, netAmount: 0 };
@@ -454,6 +511,7 @@ function renderRebalanceResult(metrics) {
                <div class="text-[11px] text-slate-500 font-medium">計算股價 NT$${fmtPrice(currentPrice)}</div>
                <div class="text-[11px] text-slate-500 font-medium">${isBuy ? '買進總成本' : '賣出實收'} NT$${fmt(suggestedTrade.netAmount)}</div>
                <div class="text-[10px] text-slate-400">成交 NT$${fmt(suggestedTrade.amount)} · 手續費 NT$${fmt(suggestedTrade.fee)}${suggestedTrade.tax > 0 ? ` · 稅 NT$${fmt(suggestedTrade.tax)}` : ''}</div>`;
+        const customBadge = planItem.isCustom ? `<div class="text-[10px] font-bold text-blue-600">🎯 自訂目標 ${fmt(planItem.targetShares)} 股（目前 ${fmt(s.shares)} 股）</div>` : '';
         const averageCostDetail = currentPrice > 0 && postAverageCost > 0
             ? `<div class="mt-1 text-[10px] font-bold ${averageCostChangeClass}">再平衡後均價 @${fmtPrice(postAverageCost)} · 與現有均價 ${averageCostChange}</div>`
             : currentPrice > 0
@@ -465,6 +523,7 @@ function renderRebalanceResult(metrics) {
             <div class="font-bold text-slate-800 text-sm truncate max-w-[55%]">${nameDisplay}</div>
             <div class="text-right shrink-0">
                 ${actionDetail}
+                ${customBadge}
                 ${averageCostDetail}
             </div>
         </div>`;
@@ -475,6 +534,9 @@ function renderRebalanceResult(metrics) {
     const aggregateType = isAggregateBuy ? '組合加碼' : '組合減碼';
     const aggregateColorClass = isAggregateBuy ? 'bg-slate-900 text-white' : 'bg-[#EF4444] text-white';
 
+    const customWarning = plan.exceedsPool
+        ? `<div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">⚠️ 自訂目標股數的總值已超過目標股票總額，其餘股票改以出清方向計算。</div>`
+        : '';
     const availableForBuys = Math.max(0, Number(state.cash) || 0) + (state.cashFlowFirst ? totalSellValue : 0);
     const cashWarning = totalBuyNeed > availableForBuys
         ? `<div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">⚠️ 買進需求超過可用現金，建議先完成賣出，或降低股票目標比例。</div>`
@@ -497,6 +559,7 @@ function renderRebalanceResult(metrics) {
         </div>
 
         ${cashWarning}
+        ${customWarning}
         <div class="flex justify-between items-center mb-4 px-1">
             <div class="font-black text-base text-slate-900">總計畫差額</div>
             <div class="${aggregateColorClass} px-3 py-1.5 rounded-xl text-right shrink-0 shadow-sm flex items-center gap-2">
@@ -553,6 +616,11 @@ function renderTargetStockWeights() {
                 <div class="text-[11px] font-medium text-slate-400 flex justify-between" id="diff-container-${idx}">
                     <span>💡 <span id="diff-action-${idx}">異動</span>: <span id="diff-shares-${idx}" class="font-bold">--</span> 股</span>
                     <span id="diff-val-${idx}" class="font-bold">--</span>
+                </div>
+                <div class="mt-1.5 flex items-center gap-2">
+                    <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">🎯 自訂目標總股數</span>
+                    <input type="number" min="0" step="1" inputmode="numeric" placeholder="未設定" value="${customTargetShares[s.symbol] !== undefined ? customTargetShares[s.symbol] : ''}" onchange="setCustomTargetShares(${idx}, this.value)" class="w-24 px-2 py-1 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-md">
+                    ${customTargetShares[s.symbol] !== undefined ? `<button onclick="clearCustomTargetShares(${idx})" class="text-[10px] font-bold px-2 py-1 rounded-md border border-slate-200 bg-slate-50 text-slate-500">清除</button>` : '<span class="text-[10px] text-slate-400 font-medium">重整即清除</span>'}
                 </div>
             </div>
         </div>`;

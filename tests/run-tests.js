@@ -684,6 +684,49 @@ test('importBrokerCsvText 匯入同步現金且與 JSON 同 id 防重', () => {
     const r3 = run(`importBrokerCsvText('股名,日期\\n元大台灣50正2,2026/12/07')`);
     assert(r3.ok === false, '格式不符回 ok:false');
 });
+test('computeRebalancePlan 自訂股數先定案、其餘分配剩餘池（使用者例子）', () => {
+    const stocks = [
+        { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },
+        { symbol: 'B', shares: 960, price: 10, targetWeight: 50 }
+    ];
+    const base = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'individual', {})`);
+    assert(base.items[0].suggestShares === 730 && base.items[1].suggestShares === 30, '無自訂：A 買 730、B 賣 30');
+    const r = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'individual', { A: 600 })`);
+    assert(r.items[0].isCustom && r.items[0].suggestShares === 400, 'A 自訂 600 → 精確買 400');
+    assert(r.items[1].suggestShares === 300, 'B 分剩餘池 12,600 → 買 300');
+    approx(r.items[0].diffValue + r.items[1].diffValue, 7000, 0.001, '總差額守恆 7,000');
+    assert(r.exceedsPool === false, '未超過總池');
+});
+test('computeRebalancePlan 自訂賣出與超過總池', () => {
+    const stocks = [
+        { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },
+        { symbol: 'B', shares: 960, price: 10, targetWeight: 50 }
+    ];
+    const sell = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'individual', { A: 100 })`);
+    assert(sell.items[0].suggestShares === 100 && sell.items[0].diffValue === -1000, 'A 自訂 100 → 賣 100');
+    const over = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 5000, 'individual', { A: 600 })`);
+    assert(over.exceedsPool === true, '自訂總值 6,000 > 池 5,000 應標記');
+    assert(over.items[1].targetValue === 0 && over.items[1].suggestShares === 960, '其餘股票目標 0、出清 960');
+});
+test('computeRebalancePlan 整體等比例：自訂先扣、剩餘按現值比例', () => {
+    const stocks = [
+        { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },
+        { symbol: 'B', shares: 960, price: 10, targetWeight: 50 }
+    ];
+    const r = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'global', { A: 600 })`);
+    assert(r.items[0].suggestShares === 400, 'A 自訂買 400');
+    assert(r.items[1].suggestShares === 300, 'B 分剩餘差額 3,000 → 買 300');
+    const plain = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'global', {})`);
+    assert(plain.items[0].suggestShares === 121 && plain.items[1].suggestShares === 579, '無自訂 global 與舊公式一致');
+});
+test('自訂目標股數 UI 與頁面記憶體（rebalance.js 結構）', () => {
+    const rbJs = fs.readFileSync(path.join(root, 'rebalance.js'), 'utf8');
+    assert(rbJs.includes('let customTargetShares = {}'), '自訂股數只存頁面記憶體');
+    assert(rbJs.includes('onchange="setCustomTargetShares('), '設定區應有自訂股數輸入框');
+    assert(rbJs.includes('clearCustomTargetShares'), '應有清除鈕');
+    assert(rbJs.includes('computeRebalancePlan(validTargetStocks'), '建議計算應走 plan');
+    assert(!rbJs.includes('customTargetShares:') && !rbJs.includes('state.customTargetShares'), '不得寫入 state');
+});
 test('buildPasteImportPreview 確認預覽每筆一行', () => {
     const lines = run(`buildPasteImportPreview(parsePastedTrades(${JSON.stringify(JSON.stringify([
         { id: 'p1', date: '2026-12-02', symbol: '00631L', name: '元大台灣50正2', type: 'sell', shares: 230, price: 28.45 },
