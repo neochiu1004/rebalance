@@ -421,42 +421,6 @@ function renderRebalanceResult(metrics) {
         if (btnGlobal) btnGlobal.className = "py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900";
     }
 
-    // 5. 判斷偏離度觸發狀態
-    let isDeviated = Math.abs(activeStockRatio - state.targetStockRatio) > state.deviation;
-
-    if (!isDeviated && state.rebalanceMode === 'individual' && metrics.activeTotal > 0) {
-        for (let s of state.stocks) {
-            if (customTargetShares[s.symbol] !== undefined) continue;
-            const weight = parseFloat(s.targetWeight) || 0;
-            if (weight > 0) {
-                const currentPrice = s.price || s.costPrice || 0;
-                const currentValue = Math.round(s.shares * currentPrice);
-                const normalizedRatio = weight / metrics.totalTargetWeight;
-                const individualTargetValue = targetStockPoolValue * normalizedRatio;
-                
-                const currentProportion = (currentValue / metrics.activeTotal) * 100;
-                const targetProportion = (individualTargetValue / metrics.activeTotal) * 100;
-                
-                if (Math.abs(currentProportion - targetProportion) > state.deviation) {
-                    isDeviated = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    // 更新狀態膠囊徽章
-    const statusBadge = document.getElementById('rebalance-status-badge');
-    if (statusBadge) {
-        if (isDeviated) {
-            statusBadge.className = "w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm text-center transition-all flex items-center justify-center gap-2 bg-amber-50 text-amber-700 border border-amber-200 shadow-sm";
-            statusBadge.innerHTML = `⚠️ 已超出容許偏離區間 (±${state.deviation}%)，建議執行再平衡`;
-        } else {
-            statusBadge.className = "w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm text-center transition-all flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-100 shadow-sm";
-            statusBadge.innerHTML = `仍在容許區間內，可暫不調整`;
-        }
-    }
-
     // 6. 建議動作內容渲染
     const validTargetStocks = state.stocks.filter(s => (parseFloat(s.targetWeight) || 0) > 0 || customTargetShares[s.symbol] !== undefined);
     const hasCustomTargets = validTargetStocks.some(s => customTargetShares[s.symbol] !== undefined);

@@ -388,8 +388,22 @@ test('資產/交易與市場水位/追蹤有共用切換頁首', () => {
         assert(indexHtml.includes(`data-toggle-tab="${t}"`), `缺少切換按鈕 ${t}`);
     }
 });
+test('再平衡頁整合：目標參數併入看板卡、內部權重在上方、無偏離徽章與 view-target', () => {
+    assert(!indexHtml.includes('rebalance-status-badge'), '偏離提醒徽章應已移除');
+    assert(!indexHtml.includes('id="view-target"'), 'view-target 應已刪除');
+    assert(!indexHtml.includes('view-target'), '不得再有 view-target 殘留參照');
+    const iBoard = indexHtml.indexOf('id="current-stock-waterlevel-text"');
+    const iSlider = indexHtml.indexOf('id="target-stock-slider"');
+    const iWeights = indexHtml.indexOf('id="target-stock-weights-container"');
+    const iSim = indexHtml.indexOf('id="water-sim-card"');
+    assert(iBoard > -1 && iSlider > iBoard, '目標水位滑桿應在水位看板卡內');
+    assert(iWeights > iSlider && iWeights < iSim, '股票內部權重應在看板卡下方、水位模擬之前');
+    assert(indexHtml.includes("getElementById('target-weights-section')"), 'target 標籤應捲到內部權重區');
+    const rbJs = fs.readFileSync(path.join(root, 'rebalance.js'), 'utf8');
+    assert(!rbJs.includes('rebalance-status-badge'), 'rebalance.js 不應再更新徽章');
+});
 test('switchTab 合併頁面對照正確', () => {
-    assert(indexHtml.includes("['view-rebalance', 'view-target']"), '再平衡應與目標配置同頁');
+    assert(indexHtml.includes("rebalance: ['view-rebalance'],") && indexHtml.includes("target: ['view-rebalance'],"), '再平衡與目標配置應只顯示 view-rebalance');
     assert(indexHtml.includes("['view-assets-head', 'view-assets']"), '資產應含共用頁首');
     assert(indexHtml.includes("['view-assets-head', 'view-trade']"), '交易應含共用頁首');
     assert(indexHtml.includes("['view-market-head', 'view-waterlevel']"), '市場水位應含共用頁首');
