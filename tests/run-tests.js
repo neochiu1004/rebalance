@@ -698,6 +698,25 @@ test('importBrokerCsvText 匯入同步現金且與 JSON 同 id 防重', () => {
     const r3 = run(`importBrokerCsvText('股名,日期\\n元大台灣50正2,2026/12/07')`);
     assert(r3.ok === false, '格式不符回 ok:false');
 });
+const BROKER_CSV_SPLIT = '﻿股名,日期,成交股數,淨收付,成交單價,成交價金,手續費,交易稅,稅款,委託書號,幣別,備註\n'
+    + '元大台灣50正2,2026/12/15,50,"-1,068",21.37,"1,068",0,0,0,k04sD,台幣,\n'
+    + '元大台灣50正2,2026/12/15,200,"-4,274",21.36,"4,272",2,0,0,k04sD,台幣,\n'
+    + '群益臺灣加權正2,2026/12/15,750,"-5,154",6.87,"5,152",2,0,0,k04sP,台幣,';
+test('parseBrokerCsvText 同委託書號分次成交加序號 id（2026-12-15 已知答案）', () => {
+    const r = run(`parseBrokerCsvText(${JSON.stringify(BROKER_CSV_SPLIT)})`);
+    assert(r.ok && r.trades.length === 3 && r.skipped === 0, '三筆都應解析');
+    assert(r.trades[0].id === '20261215-k04sD' && r.trades[0].shares === 50 && r.trades[0].fee === 0, '第一筆原 id');
+    assert(r.trades[1].id === '20261215-k04sD-2' && r.trades[1].shares === 200 && r.trades[1].netAmount === 4274, '第二筆序號 id');
+    assert(r.trades[2].id === '20261215-k04sP', '不同委託書號不受影響');
+});
+test('importBrokerCsvText 同委託書號兩筆都入帳、重匯防重', () => {
+    run(`state.stocks = []; state.watchStocks = []; state.cash = 1000000;`);
+    const r1 = run(`importBrokerCsvText(${JSON.stringify(BROKER_CSV_SPLIT)})`);
+    assert(r1.ok && r1.imported === 3, '分次成交兩筆＋另一檔共 3 筆都入帳');
+    approx(run(`state.cash`), 1000000 - 1068 - 4274 - 5154, 0.001, '現金照三筆淨收付扣');
+    const r2 = run(`importBrokerCsvText(${JSON.stringify(BROKER_CSV_SPLIT)})`);
+    assert(r2.imported === 0 && r2.skippedDup === 3, '同檔重匯全部判重複（序號 id 固定）');
+});
 test('computeRebalancePlan 自訂股數先定案、其餘分配剩餘池（使用者例子）', () => {
     const stocks = [
         { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },

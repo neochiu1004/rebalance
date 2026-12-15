@@ -1443,6 +1443,7 @@ function parseBrokerCsvText(text) {
     const idxName = at('股名'), idxDate = at('日期'), idxShares = at('成交股數'), idxNet = at('淨收付');
     const idxPrice = at('成交單價'), idxAmount = at('成交價金'), idxFee = at('手續費'), idxTax = at('交易稅'), idxOrder = at('委託書號');
     const trades = [];
+    const idCounts = {};
     let skipped = 0;
     for (let i = 1; i < lines.length; i++) {
         const row = parseBrokerCsvLine(lines[i]);
@@ -1460,7 +1461,12 @@ function parseBrokerCsvText(text) {
         const type = net < 0 ? 'buy' : 'sell';
         const expected = type === 'buy' ? amount + fee : amount - fee - tax;
         if (Math.abs(Math.abs(net) - expected) > 1) { skipped++; continue; }
-        trades.push({ id: `${date.replace(/-/g, '')}-${orderNo}`, date, name, type, shares, price, amount, fee, tax, netAmount: Math.abs(net) });
+        // 同一委託單分次成交（同委託書號多列）：第 2 筆起 id 加序號 -2、-3，
+        // 避免被防重判定為重複而漏記；序號依檔案列序固定，重匯同一份檔案 id 不變。
+        const baseId = `${date.replace(/-/g, '')}-${orderNo}`;
+        const seen = (idCounts[baseId] = (idCounts[baseId] || 0) + 1);
+        const id = seen === 1 ? baseId : `${baseId}-${seen}`;
+        trades.push({ id, date, name, type, shares, price, amount, fee, tax, netAmount: Math.abs(net) });
     }
     return { ok: true, missing: [], trades, skipped };
 }
@@ -1482,7 +1488,8 @@ function importBrokerCsvText(text) {
             const result = applyTransaction({ stock, type: t.type, price: t.price, shares: t.shares, feeOverride: t.fee, date: t.date, note: 'CSV 匯入', syncCash: true, isImported: true, id: t.id });
             const internalNet = result.transaction.netAmount;
             result.transaction.tax = t.tax;
-            if (Math.abs(t.netAmount - internalNet) > 0.5) {
+            // 門檻用 0.01：價金小數 .5 被券商捨去時差正好 0.5，>0.5 會漏調整、現金差半元累積
+            if (Math.abs(t.netAmount - internalNet) > 0.01) {
                 const delta = t.netAmount - internalNet;
                 result.transaction.netAmount = t.netAmount;
                 state.cash = (Number(state.cash) || 0) + (t.type === 'buy' ? -delta : delta);
@@ -1604,7 +1611,7 @@ function importPastedTrades(text, options = {}) {
             const result = applyTransaction({ stock, type: t.type, price: t.price, shares: t.shares, feeOverride: t.fee, date: t.date, note: 'JSON 匯入', syncCash, isImported: true, id: t.id });
             const internalNet = result.transaction.netAmount;
             if (t.tax !== null) result.transaction.tax = t.tax;
-            if (t.netAmount !== null && Math.abs(t.netAmount - internalNet) > 0.5) {
+            if (t.netAmount !== null && Math.abs(t.netAmount - internalNet) > 0.01) {
                 const delta = t.netAmount - internalNet;
                 result.transaction.netAmount = t.netAmount;
                 if (syncCash) state.cash = (Number(state.cash) || 0) + (t.type === 'buy' ? -delta : delta);
