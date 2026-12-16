@@ -59,6 +59,64 @@ function aggregateDividendsByYear(dividends) {
     return byYear;
 }
 
+// ---------- 年度稅費彙總（純函式） ----------
+// 已實現沿用 computeRealizedByYear 口徑（平均成本法）；配息合併
+// state.dividends 與 cashFlows type=dividend（applyDividend 不寫 cashFlow，不重複）。
+// 舊交易缺 fee/tax 時以 calculateTradingCost 費率規則估算，該年標 estimated。
+function computeAnnualTaxReport(stocks, cashFlows, dividends) {
+    const realizedByYear = computeRealizedByYear(stocks || []);
+    const byYear = {};
+    const ensure = (year) => byYear[year] || (byYear[year] = {
+        year, fee: 0, tax: 0, realized: 0, dividend: 0,
+        buyCount: 0, buyAmount: 0, sellCount: 0, sellAmount: 0, estimated: false
+    });
+    (stocks || []).forEach(stock => {
+        (stock.transactions || []).forEach(t => {
+            const type = (t.type === 'buy' || t.type === '買進') ? 'buy' : 'sell';
+            const qty = Math.max(0, parseInt(t.shares, 10) || 0);
+            const price = Math.max(0, parseFloat(t.price) || 0);
+            if (!qty || !price) return;
+            const row = ensure(String(t.date || '').slice(0, 4) || '未知');
+            const est = calculateTradingCost({ type, price, shares: qty, stock });
+            if (Number.isFinite(Number(t.fee)) && t.fee !== null && t.fee !== undefined && t.fee !== '') row.fee += Number(t.fee);
+            else { row.fee += est.fee; row.estimated = true; }
+            if (type === 'sell') {
+                if (Number.isFinite(Number(t.tax)) && t.tax !== null && t.tax !== undefined && t.tax !== '') row.tax += Number(t.tax);
+                else { row.tax += est.tax; row.estimated = true; }
+                row.sellCount++; row.sellAmount += price * qty;
+            } else { row.buyCount++; row.buyAmount += price * qty; }
+        });
+    });
+    Object.entries(realizedByYear).forEach(([year, v]) => { ensure(year).realized += v; });
+    Object.entries(aggregateDividendsByYear(dividends)).forEach(([year, v]) => { ensure(year).dividend += v; });
+    (cashFlows || []).forEach(f => {
+        if (!f || f.type !== 'dividend') return;
+        ensure(String(f.date || '').slice(0, 4) || '未知').dividend += Number(f.amount) || 0;
+    });
+    return Object.values(byYear).sort((a, b) => String(b.year).localeCompare(String(a.year)));
+}
+
+function renderAnnualTaxCard() {
+    const el = document.getElementById('annual-tax-card');
+    if (!el) return;
+    const rows = computeAnnualTaxReport(state.stocks || [], state.cashFlows || [], state.dividends || []);
+    if (!rows.length) { el.innerHTML = '<div class="text-xs font-bold text-slate-400 py-2">尚無交易或配息資料</div>'; return; }
+    const cls = v => v >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
+    const signed = v => `${v >= 0 ? '+' : '-'}${fmt(Math.abs(Math.round(v)))}`;
+    el.innerHTML = rows.map(r => `<div class="py-2 border-b border-slate-50 last:border-0">
+        <div class="flex justify-between items-center text-xs">
+            <span class="font-black text-slate-800">${escapeHtml(r.year)} 年${r.estimated ? ' <span class="font-bold text-slate-400">含估算</span>' : ''}</span>
+            <span class="font-bold text-slate-500">已實現 <span class="${cls(r.realized)} font-black">${signed(r.realized)}</span></span>
+            <span class="font-bold text-slate-500">配息 <span class="text-amber-600 font-black">+${fmt(Math.round(r.dividend))}</span></span>
+        </div>
+        <div class="flex justify-between items-center text-xs mt-1">
+            <span class="font-bold text-slate-500">手續費 ${fmt(Math.round(r.fee))}｜交易稅 ${fmt(Math.round(r.tax))}</span>
+            <span class="font-bold text-slate-500">買 ${r.buyCount} 筆 ${fmt(Math.round(r.buyAmount))}｜賣 ${r.sellCount} 筆 ${fmt(Math.round(r.sellAmount))}</span>
+        </div>
+    </div>`).join('')
+        + '<div class="text-xs font-semibold text-slate-400 mt-2">成交金額為價金總額；舊交易缺費稅欄位時以 app 費率規則估算（標「含估算」）。</div>';
+}
+
 // ---------- F8: 再平衡偏離提醒 ----------
 function computeRebalanceAlerts() {
     if (typeof calculatePortfolioState !== 'function') return [];
@@ -269,6 +327,7 @@ function renderReportFeatures() {
     if (now - lastReportRenderAt < 5000) return;
     lastReportRenderAt = now;
     try { renderReportCards(); } catch (e) { console.warn('報表卡渲染失敗', e); }
+    try { renderAnnualTaxCard(); } catch (e) { console.warn('年度稅費卡渲染失敗', e); }
     try { renderRebalanceAlerts(); } catch (e) { console.warn('偏離提醒渲染失敗', e); }
 }
 

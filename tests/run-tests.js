@@ -250,6 +250,36 @@ test('computeRealizedByYear 與逐筆明細一致', () => {
     approx(byYear['2026'], 9778, 1, 'byYear');
     approx(detail[0].amount, byYear['2026'], 1, 'detail vs byYear');
 });
+test('年度稅費彙總：跨年、配息分類、筆數金額', () => {
+    const stocks = [{ symbol: '2330', name: '台積電', transactions: [
+        { id: 'b1', type: 'buy', price: 50, shares: 1000, fee: 19, tax: 0, date: '2025-06-02' },
+        { id: 's1', type: 'sell', price: 60, shares: 1000, fee: 23, tax: 180, date: '2026-02-02' }
+    ]}];
+    const flows = [
+        { type: 'dividend', amount: 2000, date: '2026-07-10' },
+        { type: 'deposit', amount: 100000, date: '2026-01-05' }
+    ];
+    const divs = [{ symbol: '2330', amount: 1500, date: '2025-07-10' }];
+    const rows = run(`computeAnnualTaxReport(${JSON.stringify(stocks)}, ${JSON.stringify(flows)}, ${JSON.stringify(divs)})`);
+    assert(rows.length === 2 && rows[0].year === '2026' && rows[1].year === '2025', '年份新到舊');
+    const y26 = rows[0], y25 = rows[1];
+    assert(y26.fee === 23 && y26.tax === 180 && y26.sellCount === 1 && y26.sellAmount === 60000, JSON.stringify(y26));
+    approx(y26.realized, 9778, 1, '已實現沿用平均成本口徑');
+    assert(y26.dividend === 2000, 'cashFlows dividend 計入、deposit 不計');
+    assert(y25.fee === 19 && y25.tax === 0 && y25.buyCount === 1 && y25.buyAmount === 50000 && y25.dividend === 1500, JSON.stringify(y25));
+    assert(!y26.estimated && !y25.estimated, '欄位齊全不標估算');
+});
+test('年度稅費彙總：舊資料缺 fee/tax 以費率估算並標記', () => {
+    const stocks = [{ symbol: '00631L', name: '元大台灣50正2', transactions: [
+        { id: 'b1', type: 'buy', price: 20, shares: 1000, date: '2024-03-01' },
+        { id: 's1', type: 'sell', price: 22, shares: 1000, date: '2024-09-02' }
+    ]}];
+    const rows = run(`computeAnnualTaxReport(${JSON.stringify(stocks)}, [], [])`);
+    assert(rows.length === 1 && rows[0].estimated === true, '缺欄位標 estimated');
+    assert(rows[0].fee === 7 + 8, `fee 估算 ${rows[0].fee}`);
+    assert(rows[0].tax === 22, `ETF 交易稅 0.1% 估算 ${rows[0].tax}`);
+    assert(run(`computeAnnualTaxReport([], [], []).length`) === 0, '無資料回空陣列');
+});
 
 // ---------- advanced ----------
 test('computeScenario Beta 推估', () => {
