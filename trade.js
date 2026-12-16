@@ -8,7 +8,8 @@ let tradeConfig = {
     stockIndex: -2, // -2 = 新增股票（首筆買進），-3 = 自追蹤清單帶入（仍屬新增持股），-1 = 尚未選擇
     watchIndex: -1, // stockIndex === -3 時，對應 state.watchStocks 的索引
     syncCash: true,
-    manualFee: false
+    manualFee: false,
+    manualOpen: false
 };
 
 // 追蹤清單中尚未持有的股票（買入清單要列出這些，代號與持股重複的不重複列）
@@ -50,6 +51,28 @@ function renderTradeTab() {
 
     container.innerHTML = `
         <div class="max-w-xl mx-auto space-y-6">
+            <!-- 貼上 JSON 匯入區塊（信件成交，委託單號防重） -->
+            <div class="glass-card p-6">
+                <h3 class="text-sm font-bold text-slate-800">匯入成交 JSON</h3>
+                
+                <button type="button" onclick="handleClipboardImport()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition-colors mt-3">貼上並匯入</button>
+                <div class="flex items-center justify-between mt-3">
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                        <input id="paste-json-sync-cash" type="checkbox" checked class="w-4 h-4 accent-slate-900">
+                        同步現金
+                    </label>
+                    <button type="button" onclick="toggleManualPaste()" class="text-xs font-semibold text-slate-400 underline">手動貼上</button>
+                </div>
+                <div id="paste-json-manual" class="hidden">
+                    <textarea id="paste-json-input" rows="4" placeholder='[{"id":"20261202-k03Nm","date":"2026-12-02","symbol":"00631L","name":"元大台灣50正2","type":"sell","shares":230,"price":28.45}]' class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-xs focus:outline-none mt-3"></textarea>
+                    <div class="flex justify-end mt-2">
+                        <button type="button" onclick="handlePasteJsonImport()" class="bg-slate-900 text-white text-xs font-bold py-2 px-5 rounded-lg">匯入</button>
+                    </div>
+                </div>
+                <div id="paste-json-status" class="text-xs font-semibold text-slate-400 mt-2"></div>
+            </div>
+
+            <details class="glass-card sijian-fold" ontoggle="tradeConfig.manualOpen=this.open" ${tradeConfig.manualOpen ? 'open' : ''}><summary>手動記錄</summary><div class="fold-body">
             <!-- 單一主動作：記錄一筆交易 -->
             <div>
                 <h2 class="text-2xl font-bold text-slate-800">買賣紀錄</h2>
@@ -146,8 +169,8 @@ function renderTradeTab() {
                     </button>
                 </form>
             </div>
+            </div></details>
 
-            <!-- CSV 匯入區塊（次要入口，折疊） -->
             <details class="glass-card sijian-fold"><summary>匯入券商 CSV</summary><div class="fold-body">
             <div class="flex justify-between items-center">
                 <div>
@@ -158,28 +181,9 @@ function renderTradeTab() {
                     <input type="file" accept=".csv" class="hidden" onchange="handleCSVUpload(event)">
                 </label>
             </div>
+            </div></details>
 
-            <!-- 貼上 JSON 匯入區塊（信件成交，委託單號防重） -->
-            <div class="glass-card p-6">
-                <h3 class="text-sm font-bold text-slate-800">匯入成交 JSON</h3>
-                
-                <button type="button" onclick="handleClipboardImport()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition-colors mt-3">貼上並匯入</button>
-                <div class="flex items-center justify-between mt-3">
-                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
-                        <input id="paste-json-sync-cash" type="checkbox" checked class="w-4 h-4 accent-slate-900">
-                        同步現金
-                    </label>
-                    <button type="button" onclick="toggleManualPaste()" class="text-xs font-semibold text-slate-400 underline">手動貼上</button>
-                </div>
-                <div id="paste-json-manual" class="hidden">
-                    <textarea id="paste-json-input" rows="4" placeholder='[{"id":"20261202-k03Nm","date":"2026-12-02","symbol":"00631L","name":"元大台灣50正2","type":"sell","shares":230,"price":28.45}]' class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-xs focus:outline-none mt-3"></textarea>
-                    <div class="flex justify-end mt-2">
-                        <button type="button" onclick="handlePasteJsonImport()" class="bg-slate-900 text-white text-xs font-bold py-2 px-5 rounded-lg">匯入</button>
-                    </div>
-                </div>
-                <div id="paste-json-status" class="text-xs font-semibold text-slate-400 mt-2"></div>
-            </div>
-
+            <details class="glass-card sijian-fold"><summary>匯入庫存底倉</summary><div class="fold-body">
             <!-- 底倉匯入區塊（庫存格式，不同於交易明細） -->
             <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
                 <div>
@@ -188,8 +192,7 @@ function renderTradeTab() {
                 <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2 px-4 rounded-lg transition-colors shrink-0 ml-4">
                     選擇檔案
                     <input type="file" accept=".csv" class="hidden" onchange="handleBasePositionUpload(event)">
-                </label>
-            </div>
+                </label></div>
             </div></details>
 
         </div>

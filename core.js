@@ -4,7 +4,7 @@
 
 
 // App 版本（與 sw.js CACHE_NAME 後綴同步維護，測試會比對兩邊一致）。
-const APP_VERSION = 'v34';
+const APP_VERSION = 'v35';
 
 // ---------- 新版提示 ----------
 // SW 有新版 waiting 時顯示提示條；使用者點更新才 skipWaiting + reload，不自動打斷操作。
@@ -412,4 +412,18 @@ function computeXirr(flows, terminalValue, terminalDate) {
         if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
     }
     return (lo + hi) / 2;
+}
+
+// 折疊展開時重算圖表尺寸（canvas 在 details 收起時寬度為 0）
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('toggle', (e) => {
+        if (!e.target || e.target.tagName !== 'DETAILS' || !e.target.open) return;
+        requestAnimationFrame(() => {
+            [typeof assetChart !== 'undefined' ? assetChart : null,
+             typeof dailyPnlChart !== 'undefined' ? dailyPnlChart : null,
+             typeof benchChart !== 'undefined' ? benchChart : null].forEach(c => {
+                if (c && typeof c.resize === 'function') c.resize();
+            });
+        });
+    }, true);
 }
