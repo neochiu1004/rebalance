@@ -98,6 +98,96 @@ async function renderBenchmarkCard() {
     });
 }
 
+// ---------- F6: 績效歸因（組合 TWR vs 0050 價格報酬 vs 純現金） ----------
+// 組合報酬用 calculateDailyPortfolioHistory 的每日報酬鏈結（時間加權）：
+// 每日盈虧已排除外部現金流（入金/出金），交易以 cashFlows+transactions 重演，
+// 所以中途入金不會被算成獲利。0050 用既有基準歷史收盤（價格報酬，未含配息）。
+function chainDailyReturns(rows, fromDate) {
+    // 鏈結 date >= fromDate 的每日報酬；期間任一列總資產 <=0 或報酬非有限 → null（資料不足）
+    let acc = 1, count = 0;
+    for (const row of rows) {
+        if (row.date < fromDate) continue;
+        if (!(Number(row.totalValue) > 0)) return null;
+        const r = Number(row.dailyReturn);
+        if (!Number.isFinite(r)) return null;
+        acc *= (1 + r / 100);
+        count += 1;
+    }
+    return count >= 1 ? (acc - 1) * 100 : null;
+}
+
+function benchReturnBetween(benchData, baseBeforeDate, endDate) {
+    // base = baseBeforeDate 之前（不含）最後收盤，end = endDate 當日或之前最後收盤
+    if (!Array.isArray(benchData) || !benchData.length) return null;
+    const sorted = [...benchData].filter(x => x && x.d && Number(x.c) > 0).sort((a, b) => a.d.localeCompare(b.d));
+    let base = null, end = null;
+    for (const x of sorted) {
+        if (x.d < baseBeforeDate) base = Number(x.c);
+        if (x.d <= endDate) end = Number(x.c);
+    }
+    if (!base || !end) return null;
+    return (end / base - 1) * 100;
+}
+
+function computeAttribution(rows, benchData, inceptionDate, todayStr) {
+    const empty = { portfolio: null, bench: null, cash: 0 };
+    if (!Array.isArray(rows) || rows.length < 2 || !inceptionDate) {
+        return { inception: { ...empty }, ytd: { ...empty }, inceptionDate: inceptionDate || null };
+    }
+    const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+    const lastDate = sorted[sorted.length - 1].date;
+    const yearStart = `${String(todayStr || lastDate).slice(0, 4)}-01-01`;
+    return {
+        inceptionDate,
+        inception: {
+            portfolio: chainDailyReturns(sorted, inceptionDate),
+            bench: benchReturnBetween(benchData, inceptionDate, lastDate),
+            cash: 0
+        },
+        ytd: {
+            portfolio: chainDailyReturns(sorted, yearStart),
+            bench: benchReturnBetween(benchData, yearStart, lastDate),
+            cash: 0
+        }
+    };
+}
+
+function portfolioInceptionDate() {
+    const dates = [];
+    (state.stocks || []).forEach(s => (Array.isArray(s.transactions) ? s.transactions : []).forEach(t => { if (t && t.date) dates.push(String(t.date)); }));
+    (Array.isArray(state.cashFlows) ? state.cashFlows : []).forEach(f => { if (f && f.date) dates.push(String(f.date)); });
+    return dates.length ? dates.sort()[0] : null;
+}
+
+async function renderAttributionCard() {
+    const el = document.getElementById('attribution-card');
+    if (!el) return;
+    const rows = typeof calculateDailyPortfolioHistory === 'function' ? calculateDailyPortfolioHistory() : [];
+    const benchData = await fetchBenchmarkHistory();
+    const result = computeAttribution(rows, benchData, portfolioInceptionDate(), localDateStr());
+    const fmtPct = v => v === null || v === undefined ? '<span class="text-slate-400">資料不足</span>'
+        : `<span class="${v > 0 ? 'text-rose-600' : v < 0 ? 'text-emerald-600' : 'text-slate-500'}">${v >= 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
+    const rowHtml = (label, data) => `
+        <div class="flex items-center py-2 border-b border-slate-100 last:border-0">
+            <div class="w-24 shrink-0 text-sm font-bold text-slate-700">${label}</div>
+            <div class="flex-1 text-right text-sm font-black">${fmtPct(data.portfolio)}</div>
+            <div class="flex-1 text-right text-sm font-black">${fmtPct(data.bench)}</div>
+            <div class="flex-1 text-right text-sm font-black">${fmtPct(data.cash)}</div>
+        </div>`;
+    const target = Number(state.targetStockRatio) || 20;
+    const beta = (target / 100 * 2).toFixed(1);
+    el.innerHTML = `
+        <div class="flex items-center pb-1">
+            <div class="w-24 shrink-0"></div>
+            <div class="flex-1 text-right text-xs font-bold text-slate-400">你的組合</div>
+            <div class="flex-1 text-right text-xs font-bold text-slate-400">0050</div>
+            <div class="flex-1 text-right text-xs font-bold text-slate-400">純現金</div>
+        </div>
+        ${rowHtml('成立以來', result.inception)}
+        ${rowHtml('年初至今', result.ytd)}
+        <p class="text-xs text-slate-400 mt-2">目標水位 ${target}% ≈ beta ${beta}，大盤漲跌的約${beta === '0.4' ? '四成' : beta + ' 倍'}屬正常。組合為時間加權報酬（已排除入金/出金）${result.inceptionDate ? `，自 ${result.inceptionDate}` : ''}；0050 為價格報酬，未含配息。</p>`;
+}
+
 // ---------- F1 + F4: 指數條與市場風險燈 ----------
 async function fetchIndexQuote(symbol) {
     try {
@@ -641,6 +731,7 @@ async function renderMarketFeatures() {
     lastMarketRenderAt = now;
     try { await renderMarketBar(); } catch (e) { console.warn('指數條渲染失敗', e); }
     try { await renderBenchmarkCard(); } catch (e) { console.warn('基準對照渲染失敗', e); }
+    try { await renderAttributionCard(); } catch (e) { console.warn('績效歸因渲染失敗', e); }
     try { await renderIndustryCard(); } catch (e) { console.warn('產業卡渲染失敗', e); }
 }
 

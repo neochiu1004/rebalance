@@ -1367,6 +1367,43 @@ test('舊格式完整備份匯入相容：history 保留', () => {
     assert(run(`state.stocks[0].historyFetchedDate`) === '2026-12-15', '抓取日期保留');
 });
 
+// ---------- 績效歸因（TWR vs 0050 vs 現金） ----------
+test('績效歸因 TWR 排除中途入金（已知現金流情境）', () => {
+    // 1/5 入金10萬買1000股@100；1/6 收盤110（+10%）同日再入金5萬；1/7 收盤121
+    // TWR：1/6 +10%（入金不算獲利）；1/7 盈虧11,000/前日總資產160,000=+6.875%
+    // 鏈結 = 1.10*1.06875-1 = +17.56%，不是把入金算進去的假報酬
+    run(`state.cash = 50000; state.cashFlows = [{date:'2026-01-05',amount:100000,type:'deposit'},{date:'2026-01-06',amount:50000,type:'deposit'}];
+         state.stocks = [{ symbol:'2330', name:'台積電', shares:1000, price:121, costPrice:100, paidCost:100000, realizedPnl:0,
+           historyData:[{d:'2026-01-05',c:100},{d:'2026-01-06',c:110},{d:'2026-01-07',c:121}],
+           transactions:[{ id:'buy1', type:'buy', price:100, shares:1000, fee:0, tax:0, netAmount:100000, date:'2026-01-05' }] }];`);
+    const bench = [{d:'2026-01-02',c:50},{d:'2026-01-07',c:55}];
+    const r = run(`computeAttribution(calculateDailyPortfolioHistory(), ${JSON.stringify(bench)}, portfolioInceptionDate(), '2026-01-07')`);
+    assert(r.inceptionDate === '2026-01-05', '成立日取最早交易/現金流');
+    approx(r.inception.portfolio, 17.56, 0.05, 'TWR 排除入金');
+    approx(r.inception.bench, 10, 0.001, '0050 50->55');
+    assert(r.inception.cash === 0, '純現金 0%');
+});
+test('績效歸因年初至今以去年底為基準', () => {
+    const rows = [
+        { date:'2025-12-31', totalValue:100000, dailyReturn:0 },
+        { date:'2026-01-02', totalValue:102000, dailyReturn:2 },
+        { date:'2026-01-05', totalValue:99960, dailyReturn:-2 }
+    ];
+    const bench = [{d:'2025-12-31',c:100},{d:'2026-01-05',c:103}];
+    const r = run(`computeAttribution(${JSON.stringify(rows)}, ${JSON.stringify(bench)}, '2025-06-01', '2026-01-05')`);
+    approx(r.ytd.portfolio, -0.04, 0.001, 'YTD 1.02*0.98-1');
+    approx(r.ytd.bench, 3, 0.001, '0050 YTD');
+    assert(r.inception.bench === null, '0050 無成立日前收盤 → 資料不足');
+});
+test('績效歸因資料不足不假造', () => {
+    const r1 = run(`computeAttribution([], [], null, '2026-01-05')`);
+    assert(r1.inception.portfolio === null && r1.ytd.bench === null, '無資料全 null');
+    const rows = [{ date:'2026-01-02', totalValue:0, dailyReturn:0 }, { date:'2026-01-05', totalValue:100, dailyReturn:5 }];
+    const r2 = run(`computeAttribution(${JSON.stringify(rows)}, [], '2026-01-02', '2026-01-05')`);
+    assert(r2.inception.portfolio === null, '總資產<=0 的期間 TWR 無效');
+    assert(r2.inception.bench === null, '無 0050 資料 → null');
+});
+
 asyncTests().then(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);
