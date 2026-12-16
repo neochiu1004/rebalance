@@ -127,6 +127,87 @@ async function maybeAutoGistSync() {
     }
 }
 
+// ---------- Gist 自動上傳（opt-in，預設關閉；資料變更後 debounce） ----------
+let gistAutoUploadDelayMs = 15000;
+let gistAutoUploadTimer = null;
+let gistAutoUploadInFlight = false;
+let gistLastUploadedFingerprint = '';
+let gistAutoUploadErrorNotified = false;
+let gistConflictFingerprint = '';
+
+// 只看會影響備份內容的欄位（不含現價/歷史等行情資料），避免價格刷新觸發上傳。
+function gistDataFingerprint() {
+    try {
+        return JSON.stringify({
+            cash: state.cash, targetStockRatio: state.targetStockRatio, deviation: state.deviation,
+            cashFlowFirst: state.cashFlowFirst, rebalanceMode: state.rebalanceMode,
+            cashFlows: state.cashFlows, dividends: state.dividends,
+            stocks: (state.stocks || []).map(s => ({ symbol: s.symbol, name: s.name, shares: s.shares, costPrice: s.costPrice, paidCost: s.paidCost, beta: s.beta, targetWeight: s.targetWeight, isLocked: s.isLocked, transactions: s.transactions, realizedPnl: s.realizedPnl })),
+            watchStocks: (state.watchStocks || []).map(s => s.symbol)
+        });
+    } catch { return ''; }
+}
+function markGistUploaded() { gistLastUploadedFingerprint = gistDataFingerprint(); }
+
+function toggleGistAutoUpload(checked) {
+    state.gistAutoUpload = !!checked;
+    saveState();
+    if (typeof showToast === 'function') showToast(state.gistAutoUpload ? '已開啟 Gist 自動上傳（資料變更後約 15 秒同步）' : '已關閉 Gist 自動上傳');
+    if (state.gistAutoUpload) scheduleGistAutoUpload();
+}
+
+function scheduleGistAutoUpload() {
+    if (!state.gistAutoUpload || !state.gistToken || !state.gistId) return;
+    const fp = gistDataFingerprint();
+    if (fp === gistLastUploadedFingerprint || fp === gistConflictFingerprint) return;
+    if (gistAutoUploadTimer) clearTimeout(gistAutoUploadTimer);
+    gistAutoUploadTimer = setTimeout(() => { gistAutoUploadTimer = null; runGistAutoUpload(); }, gistAutoUploadDelayMs);
+}
+
+async function runGistAutoUpload(force = false) {
+    if (!state.gistAutoUpload || !state.gistToken || !state.gistId || gistAutoUploadInFlight) return 'skipped';
+    gistAutoUploadInFlight = true;
+    try {
+        if (!force) {
+            const gist = await gistApi(`/${state.gistId}`);
+            const remoteUpdated = new Date(gist.updated_at || 0).getTime();
+            const lastSync = state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0;
+            if (remoteUpdated > lastSync + 1000) {
+                gistConflictFingerprint = gistDataFingerprint();
+                const msg = '雲端備份比上次同步新（可能另一台裝置改過），自動上傳已停下以免覆蓋。按「確定」強制用本機覆蓋雲端；按「取消」保留雲端，可自行按「從雲端還原」。';
+                if (typeof showConfirm === 'function') showConfirm(msg, () => runGistAutoUpload(true));
+                else if (typeof showToast === 'function') showToast('Gist 自動上傳因衝突停下，未覆蓋雲端');
+                return 'conflict';
+            }
+        }
+        const payload = { description: 'rebalance backup', files: { 'rebalance-backup.json': { content: JSON.stringify(buildBackupData(), null, 2) } } };
+        const result = await gistApi(`/${state.gistId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        state.gistLastSyncAt = result.updated_at || new Date().toISOString();
+        markGistUploaded();
+        gistAutoUploadErrorNotified = false;
+        saveState();
+        renderGistSyncStatus();
+        return 'uploaded';
+    } catch (error) {
+        console.warn('Gist 自動上傳失敗', error && error.message);
+        if (!gistAutoUploadErrorNotified) {
+            gistAutoUploadErrorNotified = true;
+            if (typeof showToast === 'function') showToast('Gist 自動上傳失敗（網路或 Token 問題），下次資料變更會再試');
+        }
+        return 'error';
+    } finally {
+        gistAutoUploadInFlight = false;
+    }
+}
+
+function renderGistSyncStatus() {
+    const el = document.getElementById('gist-last-sync');
+    if (!el) return;
+    el.innerText = state.gistLastSyncAt
+        ? `上次同步：${String(state.gistLastSyncAt).slice(0, 16).replace('T', ' ')}（UTC）`
+        : '上次同步：尚無';
+}
+
 // ---------- 本機快照 UI ----------
 function createManualSnapshot() {
     if (createLocalSnapshot('manual')) {
@@ -220,6 +301,9 @@ function renderAdvancedFeatures(force = false) {
 function initAdvancedFeatures() {
     const autoEl = document.getElementById('gist-auto-sync');
     if (autoEl) autoEl.checked = !!state.gistAutoSync;
+    const uploadEl = document.getElementById('gist-auto-upload');
+    if (uploadEl) uploadEl.checked = !!state.gistAutoUpload;
+    renderGistSyncStatus();
     // 每日首次開啟自動留一份快照
     const snapshots = listLocalSnapshots();
     const today = localDateStr();

@@ -1209,5 +1209,60 @@ test('calculateTradingCost 淨收付到元', () => {
     assert(c.netAmount === 1069, '價金 1068.5 四捨五入到元: ' + c.netAmount);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);
+// ---------- Gist 自動上傳（階段二） ----------
+async function asyncTests() {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    async function atest(name, fn) {
+        try { await fn(); passed++; console.log(`  ok - ${name}`); }
+        catch (e) { failed++; console.error(`  FAIL - ${name}: ${e.message}`); }
+    }
+    run(`gistAutoUploadDelayMs = 30; state.gistToken = 'test-token'; state.gistId = 'gist123';
+         state.gistAutoUpload = true; state.gistLastSyncAt = '2026-12-16T00:00:00Z';
+         gistLastUploadedFingerprint = ''; gistConflictFingerprint = '';`);
+    await atest('Gist 自動上傳：變更後 debounce 觸發、成功更新同步時間', async () => {
+        run(`window.__calls = [];
+             gistApi = async (path, options = {}) => { window.__calls.push((options.method || 'GET') + ' ' + path);
+                 return (options.method === 'PATCH') ? { id: 'gist123', updated_at: '2026-12-16T01:00:00Z' }
+                                                    : { updated_at: '2026-12-16T00:00:00Z' }; };`);
+        run(`state.cash = 123456; saveState(); state.cash = 123457; saveState();`);
+        await sleep(120);
+        const calls = run(`window.__calls.join(',')`);
+        assert(calls === 'GET /gist123,PATCH /gist123', 'debounce 只上傳一次: ' + calls);
+        assert(run(`state.gistLastSyncAt`) === '2026-12-16T01:00:00Z', '同步時間更新為伺服器 updated_at');
+        run(`saveState();`); // 無變更不應再上傳
+        await sleep(80);
+        assert(run(`window.__calls.length`) === 2, '無資料變更不重複上傳');
+    });
+    await atest('Gist 自動上傳：未設定 token/id 或未開啟不動作', async () => {
+        run(`window.__calls = []; gistApi = async () => { window.__calls.push('x'); return {}; };
+             state.gistAutoUpload = false; state.cash = 1; saveState();
+             state.gistAutoUpload = true; state.gistToken = ''; state.cash = 2; saveState();
+             state.gistToken = 'test-token'; state.gistId = ''; state.cash = 3; saveState();`);
+        await sleep(80);
+        assert(run(`window.__calls.length`) === 0, '未設定不呼叫 API');
+        run(`state.gistId = 'gist123';`);
+    });
+    await atest('Gist 自動上傳：雲端較新時衝突停下、不覆蓋', async () => {
+        run(`window.__calls = []; window.__confirmMsg = '';
+             showConfirm = (msg, cb) => { window.__confirmMsg = msg; };
+             gistApi = async (path, options = {}) => { window.__calls.push(options.method || 'GET');
+                 return { updated_at: '2026-12-16T02:00:00Z' }; };
+             state.gistLastSyncAt = '2026-12-16T01:00:00Z'; state.cash = 999; saveState();`);
+        await sleep(120);
+        assert(run(`window.__calls.join(',')`) === 'GET', '只檢查、不 PATCH: ' + run(`window.__calls.join(',')`));
+        assert(run(`window.__confirmMsg`).includes('覆蓋'), '有衝突提示');
+        run(`saveState();`); // 同一份資料不連環提示
+        await sleep(80);
+        assert(run(`window.__calls.length`) === 1, '衝突後同資料不重複提示');
+    });
+    await atest('備份不含 token', async () => {
+        const json = run(`JSON.stringify(buildBackupData())`);
+        assert(!json.includes('test-token') && !json.includes('gistToken'), 'token 不進備份');
+    });
+    run(`state.gistAutoUpload = false; state.gistToken = ''; state.gistId = '';`);
+}
+
+asyncTests().then(() => {
+    console.log(`\n${passed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+});
