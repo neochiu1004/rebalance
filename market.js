@@ -233,7 +233,7 @@ async function renderMarketBar() {
     const benchData = await fetchBenchmarkHistory();
     const risk = marketRiskSignal(benchData);
 
-    if (!cells.length && !risk) { el.innerHTML = ''; renderTaiexHighsHeader(); return; }
+    if (!cells.length && !risk) { el.innerHTML = ''; renderTaiexHighsHeader(); renderPrevHighStatus(); return; }
     const cellHtml = cells.map(c => {
         const cls = c.changePercent > 0 ? 'text-rose-600' : c.changePercent < 0 ? 'text-emerald-600' : 'text-slate-500';
         const arrow = c.changePercent > 0 ? '▲' : c.changePercent < 0 ? '▼' : '—';
@@ -244,6 +244,7 @@ async function renderMarketBar() {
     const riskHtml = risk ? `<div class="flex items-center gap-1.5 shrink-0 pl-2 border-l border-slate-100"><span class="w-2.5 h-2.5 rounded-full ${risk.color} animate-pulse"></span><div><div class="text-xs font-bold text-slate-400">大盤風險（0050）</div><div class="text-xs font-black ${risk.text}">${risk.label}・距高 ${risk.drawdown.toFixed(1)}%</div></div></div>` : '';
     el.innerHTML = `<div class="glass-card p-3.5 mb-5 flex flex-wrap items-center gap-3">${cellHtml}${riskHtml}</div>`;
     renderTaiexHighsHeader();
+    renderPrevHighStatus();
 }
 
 // ---------- F5: 大盤高點卡（加權指數前高／昨日高／今日高；預設折疊，展開才抓歷史） ----------
@@ -428,6 +429,59 @@ function computeTaiexHighs(history, todayOhlc, todayStr) {
         breakthrough: prevHigh !== null ? today.high >= prevHigh : null,
         positionPct: range > 0 ? (today.close - today.low) / range * 100 : 50
     };
+}
+
+// 純函數：首屏前高狀態——目前價位（盤中報價優先，否則最近收盤）是否站上前日高／前高點。
+// 站上判定嚴格大於（B 觸發條件為收盤 > 前日高，剛好等於不算站上）；距離% = 目前/門檻 - 1。
+// 前高點沿用 computeTaiexHighs 既有定義：近一年歷史中排除今日與昨日後的最高點。
+function computePrevHighStatus(history, todayOhlc, todayStr) {
+    const r = computeTaiexHighs(history, todayOhlc, todayStr);
+    if (!r || !Number.isFinite(r.todayClose) || r.todayClose <= 0) return null;
+    const tStr = todayStr || (typeof localDateStr === 'function' ? localDateStr() : '');
+    const isIntraday = !!todayOhlc && Number(todayOhlc.high) > 0 && r.todayDate === tStr;
+    const level = (value, date) => (Number.isFinite(value) && value > 0)
+        ? { value, date: date || null, above: r.todayClose > value, distPct: (r.todayClose / value - 1) * 100 }
+        : null;
+    return {
+        current: r.todayClose,
+        date: r.todayDate,
+        isIntraday,
+        yesterdayHigh: level(r.yesterdayHigh, r.yesterdayDate),
+        prevHigh: level(r.prevHigh, r.prevHighDate)
+    };
+}
+
+// 首屏前高狀態小卡（資產頁總資產/水位下方）：一眼看目前價位站上前日高（B 觸發）與前高點沒有。
+// 資料沿用既有 TAIEX 日 K 快取 + 指數條已抓的盤中 OHLC；快取過期時背景抓一次（每日快取，不另開資料源）。
+let prevHighStatusFetchTriedDate = '';
+function renderPrevHighStatus() {
+    const el = document.getElementById('prev-high-status');
+    if (!el) return;
+    const today = localDateStr();
+    const cache = getTaiexHistoryCache();
+    const rows = cache && Array.isArray(cache.data) ? cache.data : [];
+    const s = computePrevHighStatus(rows, taiexTodayOhlc, today);
+    if (!s) {
+        el.innerHTML = '<span class="text-slate-400">加權指數前高狀態：資料未取得</span>';
+    } else {
+        const when = s.isIntraday ? '盤中' : `收盤 ${String(s.date).slice(5).replace('-', '/')}`;
+        const chip = (label, lv) => {
+            if (!lv) return `<span class="text-slate-400">${label} 資料未取得</span>`;
+            const pct = `${lv.distPct >= 0 ? '+' : ''}${lv.distPct.toFixed(1)}%`;
+            const dateNote = lv.date ? `（${String(lv.date).slice(5).replace('-', '/')}）` : '';
+            return lv.above
+                ? `<span class="text-rose-600 font-black">${label} ${fmtPrice(lv.value)}${dateNote}・已站上 ${pct}</span>`
+                : `<span class="text-slate-500">${label} ${fmtPrice(lv.value)}${dateNote}・還差 ${pct}</span>`;
+        };
+        el.innerHTML = `<span class="font-black text-slate-900">加權 ${fmtPrice(s.current)}</span>`
+            + `<span class="text-slate-400">（${when}）</span>`
+            + `<span class="mx-1.5 text-slate-300">|</span>${chip('前日高', s.yesterdayHigh)}`
+            + `<span class="mx-1.5 text-slate-300">|</span>${chip('前高', s.prevHigh)}`;
+    }
+    if ((!cache || cache.fetchedDate !== today) && prevHighStatusFetchTriedDate !== today) {
+        prevHighStatusFetchTriedDate = today;
+        fetchTaiexHistory().then(() => renderPrevHighStatus()).catch(() => {});
+    }
 }
 
 // 收合列：只顯示今日高（沿用指數條已抓的報價）與距前高 %（歷史已載入或有本機快取時）

@@ -1591,6 +1591,45 @@ test('績效歸因資料不足不假造', () => {
     assert(r2.inception.bench === null, '無 0050 資料 → null');
 });
 
+test('computePrevHighStatus 站上前日高未站上前高、盤中標示', () => {
+    const history = [
+        { date: '2026-01-05', open: 190, high: 200, low: 185, close: 195 },
+        { date: '2026-01-06', open: 170, high: 180, low: 165, close: 175 }
+    ];
+    const today = { open: 178, high: 190, low: 176, close: 189 };
+    const r = run(`computePrevHighStatus(${JSON.stringify(history)}, ${JSON.stringify(today)}, '2026-01-07')`);
+    assert(r.current === 189 && r.isIntraday === true && r.date === '2026-01-07', '目前價位取盤中');
+    assert(r.yesterdayHigh.value === 180 && r.yesterdayHigh.above === true, '站上前日高');
+    approx(r.yesterdayHigh.distPct, 5, 0.001, '距前日高 +5%');
+    assert(r.prevHigh.value === 200 && r.prevHigh.above === false, '未站上前高');
+    approx(r.prevHigh.distPct, -5.5, 0.001, '距前高 -5.5%');
+});
+test('computePrevHighStatus 剛好等於前日高不算站上（B 需嚴格大於）、收盤標示', () => {
+    const history = [
+        { date: '2026-01-05', open: 190, high: 200, low: 185, close: 195 },
+        { date: '2026-01-06', open: 170, high: 180, low: 165, close: 175 },
+        { date: '2026-01-07', open: 176, high: 182, low: 174, close: 180 }
+    ];
+    const r = run(`computePrevHighStatus(${JSON.stringify(history)}, null, '2026-01-07')`);
+    assert(r.current === 180 && r.isIntraday === false, '無盤中報價取最近收盤');
+    assert(r.yesterdayHigh.value === 180 && r.yesterdayHigh.above === false, '等於前日高不算站上');
+    approx(r.yesterdayHigh.distPct, 0, 0.001, '距離 0%');
+    assert(r.prevHigh.above === false, '未站上前高');
+});
+test('computePrevHighStatus 站上前高、資料不足回 null/欄位 null', () => {
+    const history = [
+        { date: '2026-01-05', open: 190, high: 200, low: 185, close: 195 },
+        { date: '2026-01-06', open: 170, high: 180, low: 165, close: 175 }
+    ];
+    const today = { open: 198, high: 210, low: 196, close: 205 };
+    const r = run(`computePrevHighStatus(${JSON.stringify(history)}, ${JSON.stringify(today)}, '2026-01-07')`);
+    assert(r.prevHigh.above === true && r.yesterdayHigh.above === true, '雙站上');
+    approx(r.prevHigh.distPct, 2.5, 0.001, '距前高 +2.5%');
+    assert(run(`computePrevHighStatus([], null, '2026-01-07')`) === null, '無歷史回 null');
+    const one = run(`computePrevHighStatus(${JSON.stringify([history[0]])}, null, '2026-01-05')`);
+    assert(one.current === 195 && one.yesterdayHigh === null && one.prevHigh === null, '只有一根 K：門檻皆 null');
+});
+
 test('saveState 空 token/id 不覆寫本機已存值，有值正常寫入', () => {
     run(`state.gistAutoUpload = false;
          localStorage.setItem('mce_gist_token', 'saved-token');
