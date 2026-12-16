@@ -96,6 +96,7 @@ const state = {
     gistId: localStorage.getItem('mce_gist_id') || '',
     gistAutoSync: localStorage.getItem('mce_gist_auto_sync') === '1',
     gistAutoUpload: localStorage.getItem('mce_gist_auto_upload') === '1',
+    gistAutoImportPending: localStorage.getItem('mce_gist_auto_import_pending') !== '0',
     gistLastSyncAt: localStorage.getItem('mce_gist_last_sync_at') || '',
     apiKey: localStorage.getItem('mce_apikey') || '',
     geminiApiKey: localStorage.getItem('mce_gemini_apikey') || '',
@@ -147,6 +148,7 @@ function saveState() {
     safeSetItem('mce_gist_id', state.gistId || '');
     safeSetItem('mce_gist_auto_sync', state.gistAutoSync ? '1' : '0');
     safeSetItem('mce_gist_auto_upload', state.gistAutoUpload ? '1' : '0');
+    safeSetItem('mce_gist_auto_import_pending', state.gistAutoImportPending === false ? '0' : '1');
     safeSetItem('mce_gist_last_sync_at', state.gistLastSyncAt || '');
     safeSetItem('mce_local_modified_at', String(Date.now()));
     if (typeof scheduleGistAutoUpload === 'function') scheduleGistAutoUpload();

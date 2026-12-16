@@ -914,6 +914,10 @@
                     <input type="checkbox" id="gist-auto-upload" onchange="toggleGistAutoUpload(this.checked)" class="w-4 h-4 accent-slate-900">
                     資料變更後自動上傳
                 </label>
+                <label class="flex items-center gap-2 mt-2 text-xs font-bold text-slate-600">
+                    <input type="checkbox" id="gist-auto-import-pending" onchange="toggleGistAutoImportPending(this.checked)" class="w-4 h-4 accent-slate-900">
+                    開啟時自動入帳待處理成交
+                </label>
                 <div id="gist-last-sync" class="text-xs font-semibold text-slate-400 mt-2"></div>
             </div></details>
             <details class="glass-card sijian-fold mb-4"><summary>本機快照</summary><div class="fold-body"><div id="snapshot-card"></div></div></details>
@@ -983,7 +987,9 @@
         const formatStockName = (s) => (!s.name || s.name === s.symbol) ? (s.symbol || '') : `${s.symbol || ''} ${s.name}`;
 
         let confirmCallback = null;
-        function showConfirm(msg, callback) {
+        let confirmCancelCallback = null;
+        function showConfirm(msg, callback, cancelCallback) {
+            confirmCancelCallback = cancelCallback || null;
             document.getElementById('confirm-msg').innerHTML = msg.replace(/\n/g, '<br>');
             const modal = document.getElementById('confirm-modal');
             const content = document.getElementById('confirm-modal-content');
@@ -997,12 +1003,14 @@
             const newBtn = yesBtn.cloneNode(true); 
             yesBtn.parentNode.replaceChild(newBtn, yesBtn);
             newBtn.addEventListener('click', () => {
+                confirmCancelCallback = null;
                 if (callback) callback();
                 closeConfirm();
             });
         }
         
         function closeConfirm() {
+            if (confirmCancelCallback) { const cb = confirmCancelCallback; confirmCancelCallback = null; cb(); }
             const modal = document.getElementById('confirm-modal');
             const content = document.getElementById('confirm-modal-content');
             modal.classList.add('opacity-0');

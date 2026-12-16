@@ -222,10 +222,10 @@ function saveGistSettings() {
 }
 
 async function gistApi(path, options = {}) {
-    const res = await fetch(`https://api.github.com/gists${path}`, {
-        ...options,
-        headers: { 'Authorization': `Bearer ${state.gistToken}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json', ...(options.headers || {}) }
-    });
+    const headers = { 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json', ...(options.headers || {}) };
+    // 無 token 時不送空的 Authorization：secret gist 憑 ID 仍可讀（待入帳成交自動入帳用）。
+    if (state.gistToken) headers.Authorization = `Bearer ${state.gistToken}`;
+    const res = await fetch(`https://api.github.com/gists${path}`, { ...options, headers });
     if (!res.ok) throw new Error(`GitHub API ${res.status}`);
     return res.json();
 }

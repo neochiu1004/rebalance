@@ -1348,6 +1348,70 @@ async function asyncTests() {
         assert(run(`window.__calls.length`) === 0, '無 token 不呼叫 API');
         run(`state.gistAutoSync = false;`);
     });
+    // ---------- 待入帳成交自動入帳（pending-trades.json） ----------
+    await atest('pending 寫入只更新 gist 時間、備份未變時不誤判拉取/衝突', async () => {
+        run(`state.gistAutoSync = true; state.gistAutoUpload = false; state.gistToken = 'test-token'; state.gistId = 'gist123';
+             state.gistLastSyncAt = '2026-12-16T00:00:00Z'; state.cash = 424242; state.stocks = [];
+             localStorage.setItem('mce_gist_synced_fingerprint', 'stale-fp');
+             window.__confirmMsg = ''; showConfirm = (msg, cb) => { window.__confirmMsg = msg; };
+             gistApi = async () => ({ updated_at: '2026-12-16T05:00:00Z', files: {
+                 'rebalance-backup.json': { content: JSON.stringify(buildBackupData()) },
+                 'pending-trades.json': { content: JSON.stringify({ trades: [] }) } } });`);
+        assert(await run(`maybeAutoGistSync()`) === 'none', '備份內容相同應為 none');
+        assert(run(`window.__confirmMsg`) === '', '不跳衝突提示');
+        assert(run(`state.cash`) === 424242, '不還原覆蓋本機');
+    });
+    await atest('待入帳成交：自動入帳同步現金、提示、清空 pending；重跑防重不重複扣款', async () => {
+        run(`state.gistAutoSync = false; state.gistAutoImportPending = true;
+             state.gistToken = 'test-token'; state.gistId = 'gist123';
+             state.stocks = []; state.cash = 100000;
+             window.__calls = []; window.__toasts = [];
+             showToast = (msg) => { window.__toasts.push(msg); };
+             window.__origUpdateAllData = updateAllData; updateAllData = () => {};
+             if (typeof renderTradeTab === 'function') { window.__origRenderTradeTab = renderTradeTab; renderTradeTab = () => {}; }
+             gistApi = async (path, options = {}) => {
+                 window.__calls.push({ method: options.method || 'GET', body: options.body || '' });
+                 if (options.method === 'PATCH') return { id: 'gist123', updated_at: '2026-12-16T06:00:00Z' };
+                 return { updated_at: '2026-12-16T05:30:00Z', files: { 'pending-trades.json': { content: JSON.stringify({ trades: [
+                     { id: '20261216-pending1', date: '2026-12-16', symbol: '00631L', name: '元大台灣50正2', type: 'buy', shares: 100, price: 20, fee: 1, tax: 0, netAmount: 2001 }
+                 ] }) } } };
+             };`);
+        const r1 = await run(`maybeAutoImportPendingTrades()`);
+        assert(r1.status === 'imported' && r1.imported === 1 && r1.cleared === true, JSON.stringify(r1));
+        assert(run(`state.stocks.find(s => s.symbol === '00631L').shares`) === 100, '股數入帳');
+        approx(run(`state.cash`), 97999, 0.001, '現金依 netAmount 同步');
+        assert(run(`window.__toasts.join('|')`).includes('已自動入帳 1 筆成交'), '有入帳提示');
+        const patch = run(`window.__calls.find(c => c.method === 'PATCH')`);
+        assert(patch && JSON.parse(patch.body).files['pending-trades.json'].content.includes('"trades": []'), 'pending 已清空');
+        const r2 = await run(`maybeAutoImportPendingTrades()`);
+        assert(r2.imported === 0 && r2.skippedDup === 1, '重跑防重略過: ' + JSON.stringify(r2));
+        approx(run(`state.cash`), 97999, 0.001, '重跑不重複扣現金');
+        assert(run(`window.__toasts.length`) === 1, '全部防重時安靜不提示');
+    });
+    await atest('待入帳成交：無 token 只入帳不清檔；格式錯誤不入帳不清檔；開關關不呼叫', async () => {
+        run(`state.stocks = []; state.cash = 50000; state.gistToken = ''; window.__calls = []; window.__toasts = [];
+             gistApi = async (path, options = {}) => {
+                 window.__calls.push(options.method || 'GET');
+                 return { files: { 'pending-trades.json': { content: JSON.stringify({ trades: [
+                     { id: '20261216-pending2', date: '2026-12-16', symbol: '00685L', name: '群益臺灣加權正2', type: 'buy', shares: 200, price: 7, fee: 1, tax: 0, netAmount: 1401 }
+                 ] }) } } };
+             };`);
+        const r = await run(`maybeAutoImportPendingTrades()`);
+        assert(r.imported === 1 && r.cleared === false, '無 token 入帳但不清檔: ' + JSON.stringify(r));
+        assert(run(`window.__calls.join(',')`) === 'GET', '無 token 不 PATCH');
+        run(`state.gistToken = 'test-token'; window.__calls = [];
+             gistApi = async (path, options = {}) => { window.__calls.push(options.method || 'GET');
+                 return { files: { 'pending-trades.json': { content: '{"trades":[{"id":"bad"}]}' } } }; };`);
+        const bad = await run(`maybeAutoImportPendingTrades()`);
+        assert(bad.status === 'invalid' && bad.imported === 0, '格式錯誤不入帳');
+        assert(run(`window.__calls.join(',')`) === 'GET', '格式錯誤不清檔');
+        run(`state.gistAutoImportPending = false; window.__calls = [];`);
+        assert((await run(`maybeAutoImportPendingTrades()`)).status === 'skip', '開關關 skip');
+        assert(run(`window.__calls.length`) === 0, '開關關不呼叫 API');
+        run(`state.gistAutoImportPending = true;
+             updateAllData = window.__origUpdateAllData;
+             if (window.__origRenderTradeTab) renderTradeTab = window.__origRenderTradeTab;`);
+    });
     run(`state.gistAutoUpload = false; state.gistToken = ''; state.gistId = '';`);
 }
 

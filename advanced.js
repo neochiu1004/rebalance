@@ -109,6 +109,12 @@ function toggleGistAutoSync(checked) {
     if (typeof showToast === 'function') showToast(state.gistAutoSync ? '已開啟 Gist 自動同步檢查' : '已關閉 Gist 自動同步檢查');
 }
 
+function toggleGistAutoImportPending(checked) {
+    state.gistAutoImportPending = !!checked;
+    saveState();
+    if (typeof showToast === 'function') showToast(state.gistAutoImportPending ? '已開啟自動入帳待處理成交' : '已關閉自動入帳待處理成交');
+}
+
 // 開啟自動拉取判定（純函式，方便測試）：
 // skip=未啟用/缺設定；none=雲端不比上次同步新（本機較新走自動上傳）；
 // pull=雲端較新且本機無未上傳變更；conflict=兩邊都改過。
@@ -127,10 +133,10 @@ function decideGistPullSync({ enabled, hasToken, hasId, remoteUpdatedAt, lastSyn
 
 // 拉取還原：processImport 會先存 before-import 快照，且不碰 token/同步設定；還原後更新 lastSync 與指紋。
 function applyGistBackup(data, remoteUpdatedAt) {
-    const keep = { token: state.gistToken, id: state.gistId, autoSync: state.gistAutoSync, autoUpload: state.gistAutoUpload };
+    const keep = { token: state.gistToken, id: state.gistId, autoSync: state.gistAutoSync, autoUpload: state.gistAutoUpload, autoImportPending: state.gistAutoImportPending };
     processImport(data);
     state.gistToken = keep.token; state.gistId = keep.id;
-    state.gistAutoSync = keep.autoSync; state.gistAutoUpload = keep.autoUpload;
+    state.gistAutoSync = keep.autoSync; state.gistAutoUpload = keep.autoUpload; state.gistAutoImportPending = keep.autoImportPending;
     state.gistLastSyncAt = remoteUpdatedAt || new Date().toISOString();
     if (typeof markGistUploaded === 'function') markGistUploaded();
     saveState();
@@ -155,27 +161,102 @@ async function maybeAutoGistSync() {
     if (!enabled || !state.gistToken || !state.gistId) return 'skip';
     try {
         const gist = await gistApi(`/${state.gistId}`);
+        const localFingerprint = gistDataFingerprint();
+        const syncedFingerprint = localStorage.getItem('mce_gist_synced_fingerprint') || '';
+        const backupInfo = await getGistBackupInfo(gist);
+        // 同一 Gist 還有 pending-trades.json：Muse 寫入待入帳成交也會更新 gist.updated_at，
+        // 但備份內容沒變時不能誤判成雲端新備份（拉取/衝突）。以備份指紋判定是否真的變了。
+        if (backupInfo && (backupInfo.fingerprint === localFingerprint || backupInfo.fingerprint === syncedFingerprint)) {
+            if (backupInfo.fingerprint === localFingerprint) markGistUploaded();
+            return 'none';
+        }
         const decision = decideGistPullSync({
             enabled, hasToken: !!state.gistToken, hasId: !!state.gistId,
             remoteUpdatedAt: new Date(gist.updated_at || 0).getTime(),
             lastSyncAt: state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0,
             localModifiedAt: Number(localStorage.getItem('mce_local_modified_at') || 0),
-            localFingerprint: gistDataFingerprint(),
-            syncedFingerprint: localStorage.getItem('mce_gist_synced_fingerprint') || ''
+            localFingerprint,
+            syncedFingerprint
         });
         if (decision === 'pull') {
-            applyGistBackup(await fetchGistBackupData(gist), gist.updated_at);
+            applyGistBackup(backupInfo ? backupInfo.data : await fetchGistBackupData(gist), gist.updated_at);
         } else if (decision === 'conflict') {
             const msg = '雲端與本機都改過（可能另一台裝置同步過）。按「確定」拉雲端覆蓋本機（還原前會先存快照）；按「取消」保留本機。';
-            const doPull = async () => { try { applyGistBackup(await fetchGistBackupData(gist), gist.updated_at); } catch (e) { console.warn('Gist 拉取失敗', e); } };
-            if (typeof showConfirm === 'function') showConfirm(msg, doPull);
+            // 待入帳成交要在衝突解決後才入帳：先拉雲端再入，避免被還原覆蓋後又被清空遺失。
+            const doPull = async () => {
+                try { applyGistBackup(backupInfo ? backupInfo.data : await fetchGistBackupData(gist), gist.updated_at); }
+                catch (e) { console.warn('Gist 拉取失敗', e); return; }
+                await maybeAutoImportPendingTrades();
+            };
+            const keepLocal = () => { maybeAutoImportPendingTrades(); };
+            if (typeof showConfirm === 'function') showConfirm(msg, doPull, keepLocal);
             else if (confirm(msg)) await doPull();
+            else await maybeAutoImportPendingTrades();
         }
         return decision;
     } catch (error) {
         // 抓取失敗安靜跳過，不打擾使用者。
         console.warn('Gist 自動同步檢查失敗', error);
         return 'error';
+    }
+}
+
+// ---------- 待入帳成交自動入帳（pending-trades.json，與備份同一 Gist） ----------
+// Muse 每晚把成交信寫入 pending-trades.json；開啟時讀取、用貼上 JSON 同一套防重邏輯入帳，
+// 成功後清空該檔。無 token 也可憑 Gist ID 讀取入帳，只是不清空（下次防重擋下）。
+let gistPendingImportInFlight = false;
+async function maybeAutoImportPendingTrades() {
+    if (state.gistAutoImportPending === false || !state.gistId || gistPendingImportInFlight) return { status: 'skip', imported: 0 };
+    gistPendingImportInFlight = true;
+    try {
+        const gist = await gistApi(`/${state.gistId}`);
+        const file = gist.files && gist.files['pending-trades.json'];
+        if (!file) return { status: 'none', imported: 0 };
+        let content = file.content;
+        if (file.truncated && file.raw_url) content = await (await fetch(file.raw_url)).text();
+        let data;
+        try { data = JSON.parse(content); } catch (e) {
+            console.warn('pending-trades.json 不是有效 JSON，未入帳', e);
+            return { status: 'invalid', imported: 0 };
+        }
+        if (!data || !Array.isArray(data.trades)) {
+            console.warn('pending-trades.json 格式不符（缺 trades 陣列），未入帳');
+            return { status: 'invalid', imported: 0 };
+        }
+        if (!data.trades.length) return { status: 'none', imported: 0 };
+        const result = importPastedTrades(JSON.stringify(data), { syncCash: true });
+        if (!result.ok) {
+            console.warn('待入帳成交格式不符，未入帳', result.errors);
+            return { status: 'invalid', imported: 0, errors: result.errors };
+        }
+        if (result.imported > 0) {
+            if (typeof showToast === 'function') showToast(`已自動入帳 ${result.imported} 筆成交`);
+            try { if (typeof renderTradeTab === 'function') renderTradeTab(); } catch (e) { /* 渲染失敗不影響入帳 */ }
+            try { if (typeof updateAllData === 'function') updateAllData(); } catch (e) { /* 同上 */ }
+        }
+        // 有衝突/失敗時不清檔，避免遺失未入帳成交；全部入帳或全部防重略過才清空。
+        const settled = !result.conflicts.length && !result.failed.length;
+        if (!settled) console.warn('待入帳成交有衝突或失敗，保留 pending-trades.json', result);
+        let cleared = false;
+        if (settled && state.gistToken) {
+            try {
+                await gistApi(`/${state.gistId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ files: { 'pending-trades.json': { content: JSON.stringify({ trades: [] }, null, 2) } } })
+                });
+                cleared = true;
+            } catch (e) {
+                // 清空失敗不影響已入帳結果，下次開啟防重會擋下重複入帳。
+                console.warn('清空 pending-trades.json 失敗', e);
+            }
+        }
+        return { status: settled ? 'imported' : 'partial', imported: result.imported, skippedDup: result.skippedDup, conflicts: result.conflicts, failed: result.failed, cleared };
+    } catch (error) {
+        // 抓取失敗安靜跳過，不打擾使用者。
+        console.warn('待入帳成交檢查失敗', error);
+        return { status: 'error', imported: 0 };
+    } finally {
+        gistPendingImportInFlight = false;
     }
 }
 
@@ -188,16 +269,31 @@ let gistAutoUploadErrorNotified = false;
 let gistConflictFingerprint = '';
 
 // 只看會影響備份內容的欄位（不含現價/歷史等行情資料），避免價格刷新觸發上傳。
+// 本機 state 與雲端備份共用同一正規化，才能比對「備份內容是否真的變了」
+// （pending-trades.json 寫入只會更新 gist.updated_at，不應觸發拉取/衝突）。
+function gistFingerprintFromData(data) {
+    return JSON.stringify({
+        cash: roundMoney(data.cash), targetStockRatio: data.targetStockRatio, deviation: data.deviation,
+        cashFlowFirst: data.cashFlowFirst, rebalanceMode: data.rebalanceMode,
+        cashFlows: normalizeCashFlows(data.cashFlows), dividends: data.dividends || [],
+        stocks: (data.stocks || []).map(s => ({
+            symbol: s.symbol, name: s.name, shares: Number(s.shares) || 0,
+            costPrice: Number(s.costPrice) || 0, paidCost: Number(s.paidCost) || 0,
+            beta: s.beta ?? null, targetWeight: s.targetWeight ?? null, isLocked: !!s.isLocked,
+            transactions: s.transactions || [], realizedPnl: Number(s.realizedPnl) || 0
+        })),
+        watchStocks: (data.watchStocks || []).map(s => s.symbol)
+    });
+}
 function gistDataFingerprint() {
+    try { return gistFingerprintFromData(state); } catch { return ''; }
+}
+// 讀雲端備份內容與指紋；沒有備份檔或格式壞掉回 null（呼叫端退回 updated_at 判定）。
+async function getGistBackupInfo(gist) {
     try {
-        return JSON.stringify({
-            cash: state.cash, targetStockRatio: state.targetStockRatio, deviation: state.deviation,
-            cashFlowFirst: state.cashFlowFirst, rebalanceMode: state.rebalanceMode,
-            cashFlows: state.cashFlows, dividends: state.dividends,
-            stocks: (state.stocks || []).map(s => ({ symbol: s.symbol, name: s.name, shares: s.shares, costPrice: s.costPrice, paidCost: s.paidCost, beta: s.beta, targetWeight: s.targetWeight, isLocked: s.isLocked, transactions: s.transactions, realizedPnl: s.realizedPnl })),
-            watchStocks: (state.watchStocks || []).map(s => s.symbol)
-        });
-    } catch { return ''; }
+        const data = await fetchGistBackupData(gist);
+        return { data, fingerprint: gistFingerprintFromData(data) };
+    } catch { return null; }
 }
 function markGistUploaded() {
     gistLastUploadedFingerprint = gistDataFingerprint();
@@ -230,7 +326,15 @@ async function runGistAutoUpload(force = false) {
             const gist = await gistApi(`/${state.gistId}`);
             const remoteUpdated = new Date(gist.updated_at || 0).getTime();
             const lastSync = state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0;
-            if (remoteUpdated > lastSync + 1000) {
+            const backupInfo = await getGistBackupInfo(gist);
+            // 雲端備份已與本機相同（例如待入帳成交已由另一台入帳上傳）就不必再上傳。
+            if (backupInfo && backupInfo.fingerprint === gistDataFingerprint()) {
+                markGistUploaded();
+                return 'skipped';
+            }
+            // gist.updated_at 變新但備份指紋與上次同步相同 → 只是 pending-trades.json 被寫入，不是備份衝突。
+            const backupUnchanged = backupInfo && backupInfo.fingerprint === (localStorage.getItem('mce_gist_synced_fingerprint') || '');
+            if (remoteUpdated > lastSync + 1000 && !backupUnchanged) {
                 gistConflictFingerprint = gistDataFingerprint();
                 const msg = '雲端備份比上次同步新（可能另一台裝置改過），自動上傳已停下以免覆蓋。按「確定」強制用本機覆蓋雲端；按「取消」保留雲端，可自行按「從雲端還原」。';
                 if (typeof showConfirm === 'function') showConfirm(msg, () => runGistAutoUpload(true));
@@ -361,11 +465,17 @@ function initAdvancedFeatures() {
     if (autoEl) autoEl.checked = !!state.gistAutoSync;
     const uploadEl = document.getElementById('gist-auto-upload');
     if (uploadEl) uploadEl.checked = !!state.gistAutoUpload;
+    const pendingEl = document.getElementById('gist-auto-import-pending');
+    if (pendingEl) pendingEl.checked = state.gistAutoImportPending !== false;
     renderGistSyncStatus();
     // 每日第一次開啟自動備份一份本機快照（Asia/Taipei 日期判定，同日不重複）
     ensureDailySnapshot();
     renderAdvancedFeatures(true);
-    setTimeout(() => { maybeAutoGistSync(); }, 3000);
+    setTimeout(async () => {
+        const decision = await maybeAutoGistSync();
+        // 衝突時待入帳成交由確認對話框解決後接續處理，避免被還原覆蓋。
+        if (decision !== 'conflict') await maybeAutoImportPendingTrades();
+    }, 3000);
 }
 
 if (typeof updateAllData === 'function' && !window.__advancedWrapped) {
