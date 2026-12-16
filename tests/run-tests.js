@@ -1281,6 +1281,43 @@ async function asyncTests() {
         const json = run(`JSON.stringify(buildBackupData())`);
         assert(!json.includes('test-token') && !json.includes('gistToken'), 'token 不進備份');
     });
+    // ---------- 開啟自動拉取同步 ----------
+    await atest('自動拉取判定：雲端新/本機新/衝突/無 token 四情境', async () => {
+        const base = { enabled: true, hasToken: true, hasId: true, remoteUpdatedAt: 200000, lastSyncAt: 100000, localModifiedAt: 90000, localFingerprint: 'A', syncedFingerprint: 'A' };
+        assert(run(`decideGistPullSync(${JSON.stringify(base)})`) === 'pull', '雲端新且本機無變更→pull');
+        assert(run(`decideGistPullSync(${JSON.stringify({ ...base, remoteUpdatedAt: 90000 })})`) === 'none', '本機較新→none 不拉');
+        assert(run(`decideGistPullSync(${JSON.stringify({ ...base, localFingerprint: 'B' })})`) === 'conflict', '兩邊都改→conflict');
+        assert(run(`decideGistPullSync(${JSON.stringify({ ...base, hasToken: false })})`) === 'skip', '無 token→skip');
+        assert(run(`decideGistPullSync(${JSON.stringify({ ...base, enabled: false })})`) === 'skip', '開關關→skip');
+    });
+    await atest('自動拉取：雲端較新自動還原、更新 lastSync、不覆寫 token', async () => {
+        run(`state.gistAutoSync = true; state.gistAutoUpload = false; state.gistToken = 'test-token'; state.gistId = 'gist123';
+             state.gistLastSyncAt = '2026-12-16T00:00:00Z'; state.cash = 111; state.stocks = [];
+             markGistUploaded();
+             window.__confirmMsg = '';
+             showConfirm = (msg, cb) => { window.__confirmMsg = msg; };
+             gistApi = async () => ({ updated_at: '2026-12-16T03:00:00Z', files: { 'rebalance-backup.json': { content: JSON.stringify({ cash: 777, stocks: [], watchStocks: [], cashFlows: [], dividends: [] }) } } });`);
+        const decision = await run(`maybeAutoGistSync()`);
+        assert(decision === 'pull', 'decision=' + decision);
+        assert(run(`state.cash`) === 777, '已拉取雲端現金');
+        assert(run(`state.gistLastSyncAt`) === '2026-12-16T03:00:00Z', 'lastSync 更新');
+        assert(run(`state.gistToken`) === 'test-token' && run(`state.gistAutoSync`) === true, 'token/開關保留');
+        assert(run(`window.__confirmMsg`) === '', '自動拉取不跳確認');
+        assert(run(`listLocalSnapshots().some(s => s.reason === 'before-import')`), '還原前有快照');
+    });
+    await atest('自動拉取：兩邊都改跳衝突提示、預設保留本機；無 token 安靜跳過', async () => {
+        run(`state.cash = 555; localStorage.setItem('mce_gist_synced_fingerprint', 'stale-fp');
+             state.gistLastSyncAt = '2026-12-16T00:00:00Z'; window.__confirmMsg = ''; window.__confirmCb = null;
+             showConfirm = (msg, cb) => { window.__confirmMsg = msg; window.__confirmCb = cb; };`);
+        const decision = await run(`maybeAutoGistSync()`);
+        assert(decision === 'conflict', 'decision=' + decision);
+        assert(run(`window.__confirmMsg`).includes('保留本機'), '衝突提示含保留本機選項');
+        assert(run(`state.cash`) === 555, '未確認前不覆蓋本機');
+        run(`window.__calls = []; gistApi = async () => { window.__calls.push('x'); return {}; }; state.gistToken = '';`);
+        assert(await run(`maybeAutoGistSync()`) === 'skip', '無 token skip');
+        assert(run(`window.__calls.length`) === 0, '無 token 不呼叫 API');
+        run(`state.gistAutoSync = false;`);
+    });
     run(`state.gistAutoUpload = false; state.gistToken = ''; state.gistId = '';`);
 }
 

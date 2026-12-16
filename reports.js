@@ -208,8 +208,12 @@ async function gistSyncDownload() {
         const data = JSON.parse(content);
         if (!Array.isArray(data.stocks)) throw new Error('備份格式不符');
         if (status) status.innerText = '已下載，等待確認還原...';
-        if (typeof showConfirm === 'function') showConfirm('確定要用雲端備份覆蓋目前資料嗎？', () => processImport(data));
-        else if (confirm('確定要用雲端備份覆蓋目前資料嗎？')) processImport(data);
+        const doRestore = () => {
+            if (typeof applyGistBackup === 'function') applyGistBackup(data, gist.updated_at);
+            else processImport(data);
+        };
+        if (typeof showConfirm === 'function') showConfirm('確定要用雲端備份覆蓋目前資料嗎？', doRestore);
+        else if (confirm('確定要用雲端備份覆蓋目前資料嗎？')) doRestore();
     } catch (e) {
         if (status) status.innerText = `下載失敗：${e.message}`;
         if (typeof showToast === 'function') showToast('雲端下載失敗');

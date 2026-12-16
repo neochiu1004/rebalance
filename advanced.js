@@ -109,21 +109,73 @@ function toggleGistAutoSync(checked) {
     if (typeof showToast === 'function') showToast(state.gistAutoSync ? '已開啟 Gist 自動同步檢查' : '已關閉 Gist 自動同步檢查');
 }
 
+// 開啟自動拉取判定（純函式，方便測試）：
+// skip=未啟用/缺設定；none=雲端不比上次同步新（本機較新走自動上傳）；
+// pull=雲端較新且本機無未上傳變更；conflict=兩邊都改過。
+function decideGistPullSync({ enabled, hasToken, hasId, remoteUpdatedAt, lastSyncAt, localModifiedAt, localFingerprint, syncedFingerprint }) {
+    if (!enabled || !hasToken || !hasId) return 'skip';
+    const remote = Number(remoteUpdatedAt) || 0;
+    const lastSync = Number(lastSyncAt) || 0;
+    if (remote <= lastSync + 1000) return 'none';
+    // 本機未上傳變更：優先比對同步指紋（saveState 連行情刷新也會更新 localModified，時間不可靠）；
+    // 舊版無指紋紀錄時退回時間比對。
+    const localUnsynced = syncedFingerprint
+        ? localFingerprint !== syncedFingerprint
+        : (Number(localModifiedAt) || 0) > lastSync + 1000;
+    return localUnsynced ? 'conflict' : 'pull';
+}
+
+// 拉取還原：processImport 會先存 before-import 快照，且不碰 token/同步設定；還原後更新 lastSync 與指紋。
+function applyGistBackup(data, remoteUpdatedAt) {
+    const keep = { token: state.gistToken, id: state.gistId, autoSync: state.gistAutoSync, autoUpload: state.gistAutoUpload };
+    processImport(data);
+    state.gistToken = keep.token; state.gistId = keep.id;
+    state.gistAutoSync = keep.autoSync; state.gistAutoUpload = keep.autoUpload;
+    state.gistLastSyncAt = remoteUpdatedAt || new Date().toISOString();
+    if (typeof markGistUploaded === 'function') markGistUploaded();
+    saveState();
+    renderGistSyncStatus();
+    const when = String(state.gistLastSyncAt).slice(0, 16).replace('T', ' ');
+    if (typeof showToast === 'function') showToast(`已同步雲端資料（${when} UTC）`);
+}
+
+async function fetchGistBackupData(gist) {
+    const file = gist.files && gist.files['rebalance-backup.json'];
+    if (!file) throw new Error('Gist 內沒有備份檔');
+    let content = file.content;
+    if (file.truncated && file.raw_url) content = await (await fetch(file.raw_url)).text();
+    const data = JSON.parse(content);
+    if (!Array.isArray(data.stocks)) throw new Error('備份格式不符');
+    return data;
+}
+
 async function maybeAutoGistSync() {
-    if (!state.gistAutoSync || !state.gistToken || !state.gistId) return;
+    // 自動同步與自動上傳共用開關：任一開啟即在開啟時檢查拉取。
+    const enabled = !!(state.gistAutoSync || state.gistAutoUpload);
+    if (!enabled || !state.gistToken || !state.gistId) return 'skip';
     try {
         const gist = await gistApi(`/${state.gistId}`);
-        const remoteUpdated = new Date(gist.updated_at || 0).getTime();
-        const lastSync = state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0;
-        const localModified = Number(localStorage.getItem('mce_local_modified_at') || 0);
-        // 雲端比上次同步新、且本機在同步後沒有再改動，才提示還原（避免覆蓋本機新資料）。
-        if (remoteUpdated > lastSync && localModified <= lastSync) {
-            const doRestore = () => gistSyncDownload();
-            if (typeof showConfirm === 'function') showConfirm('雲端備份比本機新，要從雲端還原嗎？', doRestore);
-            else if (confirm('雲端備份比本機新，要從雲端還原嗎？')) doRestore();
+        const decision = decideGistPullSync({
+            enabled, hasToken: !!state.gistToken, hasId: !!state.gistId,
+            remoteUpdatedAt: new Date(gist.updated_at || 0).getTime(),
+            lastSyncAt: state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0,
+            localModifiedAt: Number(localStorage.getItem('mce_local_modified_at') || 0),
+            localFingerprint: gistDataFingerprint(),
+            syncedFingerprint: localStorage.getItem('mce_gist_synced_fingerprint') || ''
+        });
+        if (decision === 'pull') {
+            applyGistBackup(await fetchGistBackupData(gist), gist.updated_at);
+        } else if (decision === 'conflict') {
+            const msg = '雲端與本機都改過（可能另一台裝置同步過）。按「確定」拉雲端覆蓋本機（還原前會先存快照）；按「取消」保留本機。';
+            const doPull = async () => { try { applyGistBackup(await fetchGistBackupData(gist), gist.updated_at); } catch (e) { console.warn('Gist 拉取失敗', e); } };
+            if (typeof showConfirm === 'function') showConfirm(msg, doPull);
+            else if (confirm(msg)) await doPull();
         }
+        return decision;
     } catch (error) {
+        // 抓取失敗安靜跳過，不打擾使用者。
         console.warn('Gist 自動同步檢查失敗', error);
+        return 'error';
     }
 }
 
@@ -147,7 +199,11 @@ function gistDataFingerprint() {
         });
     } catch { return ''; }
 }
-function markGistUploaded() { gistLastUploadedFingerprint = gistDataFingerprint(); }
+function markGistUploaded() {
+    gistLastUploadedFingerprint = gistDataFingerprint();
+    // 持久化同步指紋：重開 app 後仍能判定本機是否有未上傳變更（供自動拉取衝突判定）。
+    try { localStorage.setItem('mce_gist_synced_fingerprint', gistLastUploadedFingerprint); } catch (e) { /* 空間不足時略過 */ }
+}
 
 function toggleGistAutoUpload(checked) {
     state.gistAutoUpload = !!checked;
@@ -166,6 +222,8 @@ function scheduleGistAutoUpload() {
 
 async function runGistAutoUpload(force = false) {
     if (!state.gistAutoUpload || !state.gistToken || !state.gistId || gistAutoUploadInFlight) return 'skipped';
+    // 排程後資料又被拉取還原成已同步狀態時，不必再上傳。
+    if (!force && gistDataFingerprint() === gistLastUploadedFingerprint) return 'skipped';
     gistAutoUploadInFlight = true;
     try {
         if (!force) {
@@ -298,6 +356,7 @@ function renderAdvancedFeatures(force = false) {
 }
 
 function initAdvancedFeatures() {
+    gistLastUploadedFingerprint = localStorage.getItem('mce_gist_synced_fingerprint') || '';
     const autoEl = document.getElementById('gist-auto-sync');
     if (autoEl) autoEl.checked = !!state.gistAutoSync;
     const uploadEl = document.getElementById('gist-auto-upload');
