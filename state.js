@@ -144,8 +144,10 @@ function saveState() {
     safeSetItem('mce_watch_stocks', JSON.stringify(slimStocksForSave(state.watchStocks)));
     safeSetItem('mce_cash_flows', JSON.stringify(state.cashFlows || []));
     safeSetItem('mce_dividends', JSON.stringify(state.dividends || []));
-    safeSetItem('mce_gist_token', state.gistToken || '');
-    safeSetItem('mce_gist_id', state.gistId || '');
+    // 防呆：記憶體 token/id 為空但本機已存有值時不覆寫（避免還原/競態把已輸入的 token 洗掉；
+    // 使用者主動清除走設定頁清除流程，先清 localStorage 再存）。
+    if (state.gistToken) safeSetItem('mce_gist_token', state.gistToken);
+    if (state.gistId) safeSetItem('mce_gist_id', state.gistId);
     safeSetItem('mce_gist_auto_sync', state.gistAutoSync ? '1' : '0');
     safeSetItem('mce_gist_auto_upload', state.gistAutoUpload ? '1' : '0');
     safeSetItem('mce_gist_auto_import_pending', state.gistAutoImportPending === false ? '0' : '1');

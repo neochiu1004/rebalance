@@ -1591,6 +1591,19 @@ test('績效歸因資料不足不假造', () => {
     assert(r2.inception.bench === null, '無 0050 資料 → null');
 });
 
+test('saveState 空 token/id 不覆寫本機已存值，有值正常寫入', () => {
+    run(`state.gistAutoUpload = false;
+         localStorage.setItem('mce_gist_token', 'saved-token');
+         localStorage.setItem('mce_gist_id', 'saved-id');
+         state.gistToken = ''; state.gistId = ''; saveState();`);
+    assert(run(`localStorage.getItem('mce_gist_token')`) === 'saved-token', '空 token 不清掉已存 token');
+    assert(run(`localStorage.getItem('mce_gist_id')`) === 'saved-id', '空 id 不清掉已存 id');
+    run(`state.gistToken = 'new-token'; state.gistId = 'new-id'; saveState();`);
+    assert(run(`localStorage.getItem('mce_gist_token')`) === 'new-token', '有值寫入 token');
+    assert(run(`localStorage.getItem('mce_gist_id')`) === 'new-id', '有值寫入 id');
+    run(`state.gistToken = ''; state.gistId = '';`);
+});
+
 asyncTests().then(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);
