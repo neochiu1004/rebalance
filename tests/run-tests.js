@@ -1630,6 +1630,21 @@ test('computePrevHighStatus 站上前高、資料不足回 null/欄位 null', ()
     assert(one.current === 195 && one.yesterdayHigh === null && one.prevHigh === null, '只有一根 K：門檻皆 null');
 });
 
+test('computeBreakevenWater 虧損含已實現虧損：歸零水位與需漲幅', () => {
+    // 市值 80,961、成本 102,604、已實現 -7,027、現金 317,641（範例）
+    const r = run(`computeBreakevenWater({stockValue:80961, cost:102604, realizedPnl:-7027, cash:317641})`);
+    assert(r.targetValue === 109631, 'S* = 成本 - 已實現 = 109,631');
+    approx(r.waterPct, 25.65, 0.01, '歸零水位約 25.7%');
+    approx(r.risePct, 35.41, 0.01, '股票需漲約 +35.4%');
+    approx(r.totalPnl, -28670, 0.01, '總盈虧 = 未實現 + 已實現');
+});
+test('computeBreakevenWater 已獲利/無持股/成本零回 null', () => {
+    assert(run(`computeBreakevenWater({stockValue:120000, cost:100000, realizedPnl:0, cash:300000})`) === null, '未實現獲利不顯示');
+    assert(run(`computeBreakevenWater({stockValue:90000, cost:100000, realizedPnl:15000, cash:300000})`) === null, '未實現虧但含已實現總盈虧為正不顯示');
+    assert(run(`computeBreakevenWater({stockValue:0, cost:0, realizedPnl:-5000, cash:300000})`) === null, '無持股不顯示');
+    assert(run(`computeBreakevenWater({stockValue:50000, cost:0, realizedPnl:0, cash:300000})`) === null, '成本為零不顯示');
+});
+
 test('saveState 空 token/id 不覆寫本機已存值，有值正常寫入', () => {
     run(`state.gistAutoUpload = false;
          localStorage.setItem('mce_gist_token', 'saved-token');

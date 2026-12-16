@@ -508,6 +508,28 @@ function calculatePortfolioState() {
     };
 }
 
+// 純函數：盈虧歸零目標水位。總盈虧 = 未實現（市值-成本）+ 已實現；
+// 虧損時歸零所需市值 S* = 成本 - 已實現（已實現為負時 S* 高於成本），
+// 歸零水位 = S*/(S*+現金)，股票需漲幅 = S*/目前市值 - 1。
+// 已獲利、無持股/成本<=0、市值<=0 或 S*+現金<=0 時回 null（不顯示）。
+function computeBreakevenWater({ stockValue, cost, realizedPnl, cash }) {
+    const value = Number(stockValue) || 0;
+    const costBasis = Number(cost) || 0;
+    const realized = Number(realizedPnl) || 0;
+    const cashAmt = Number(cash) || 0;
+    if (value <= 0 || costBasis <= 0) return null;
+    const totalPnl = (value - costBasis) + realized;
+    if (totalPnl >= 0) return null;
+    const targetValue = costBasis - realized;
+    if (targetValue <= 0 || targetValue + cashAmt <= 0) return null;
+    return {
+        totalPnl,
+        targetValue,
+        waterPct: (targetValue / (targetValue + cashAmt)) * 100,
+        risePct: (targetValue / value - 1) * 100
+    };
+}
+
 function updateAllData() {
     const metrics = calculatePortfolioState();
     
@@ -531,6 +553,23 @@ function updateAllData() {
     if (pBeta) pBeta.innerText = metrics.portfolioBeta.toFixed(2);
     if (tBeta) tBeta.innerText = metrics.targetBeta.toFixed(2);
     if (rBetaFlow) rBetaFlow.innerText = `${metrics.portfolioBeta.toFixed(2)} ➔ ${metrics.targetBeta.toFixed(2)}`;
+
+    const breakevenEl = document.getElementById('breakeven-water-line');
+    if (breakevenEl) {
+        const be = computeBreakevenWater({
+            stockValue: metrics.totalDisplayStockValue,
+            cost: metrics.totalPaidCostSum,
+            realizedPnl: metrics.totalRealizedPnl,
+            cash: state.cash
+        });
+        if (be) {
+            breakevenEl.innerText = `盈虧歸零水位 ${be.waterPct.toFixed(1)}%（股票需漲 +${be.risePct.toFixed(1)}%，含已實現損益）`;
+            breakevenEl.classList.remove('hidden');
+        } else {
+            breakevenEl.innerText = '';
+            breakevenEl.classList.add('hidden');
+        }
+    }
 
     const summaryEl = document.getElementById('total-pnl-summary');
     if (metrics.totalPaidCostSum > 0 && summaryEl) {
