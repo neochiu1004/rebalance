@@ -834,12 +834,12 @@ function saveEditCash(e) {
     const toggleEl = document.getElementById('modal-cash-mode-toggle');
 
     try {
-        let calcResult = calculateExpression(inputVal);
-        if (toggleEl && toggleEl.checked) calcResult = state.cash + calcResult;
+        let calcResult = roundMoney(calculateExpression(inputVal));
+        if (toggleEl && toggleEl.checked) calcResult = roundMoney(state.cash + calcResult);
         
         const cashDelta = calcResult - (Number(state.cash) || 0);
         state.cash = calcResult;
-        if (cashDelta !== 0 && typeof recordCashFlow === 'function') recordCashFlow(cashDelta, localDateStr(), '手動調整現金');
+        if (cashDelta !== 0 && typeof recordCashFlow === 'function') recordCashFlow(cashDelta, localDateStr(), '手動調整現金', 'manual');
         saveState();
         updateAllData();
         closeCashEditModal();
@@ -1471,12 +1471,57 @@ function parseBrokerCsvText(text) {
     return { ok: true, missing: [], trades, skipped };
 }
 
+// ---------- 跨來源防重（同一委託單不同拆筆粒度） ----------
+// 成交信可能把一張單拆成 654+96、CSV 合併成 750，id 逐筆比對擋不住。
+// 匯入前以「日期+委託書號」彙總：同單已入帳總股數與本次總股數相等 → 整組跳過；
+// 已入帳但總股數不同（部分重疊）→ 整組不自動入帳，回報衝突讓使用者處理。
+function tradeOrderBaseId(id) {
+    const s = String(id || '');
+    if (!/^\d{8}-/.test(s)) return null; // 非委託書號格式的 id 不做彙總比對
+    const m = s.match(/^(\d{8}-.+?)-\d+$/);
+    return m ? m[1] : s;
+}
+function groupImportedTrades(trades, stockKeyOf) {
+    const groups = [];
+    const byKey = new Map();
+    for (const t of trades) {
+        const baseId = tradeOrderBaseId(t.id);
+        const key = baseId ? `${stockKeyOf(t)}|${t.type}|${baseId}` : null;
+        if (key && byKey.has(key)) { byKey.get(key).trades.push(t); continue; }
+        const group = { baseId, type: t.type, trades: [t] };
+        if (key) byKey.set(key, group);
+        groups.push(group);
+    }
+    return groups;
+}
+// 回傳 'new'（可入帳）/ 'dup'（同單已完整入帳）/ 'conflict'（部分重疊）
+function checkOrderGroupAgainstStock(stock, group) {
+    if (!group.baseId || !stock) return 'new';
+    const existingShares = (stock.transactions || [])
+        .filter(x => x.type === group.type && tradeOrderBaseId(x.id) === group.baseId)
+        .reduce((sum, x) => sum + (Number(x.shares) || 0), 0);
+    if (!existingShares) return 'new';
+    const incomingShares = group.trades.reduce((sum, t) => sum + t.shares, 0);
+    return existingShares === incomingShares ? 'dup' : 'conflict';
+}
+
 function importBrokerCsvText(text) {
     const parsed = parseBrokerCsvText(text);
-    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, skipped: 0, failed: [], missing: parsed.missing };
+    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, skipped: 0, failed: [], conflicts: [], missing: parsed.missing };
     let imported = 0, skippedDup = 0;
     const failed = [];
-    for (const t of parsed.trades) {
+    const conflicts = [];
+    for (const group of groupImportedTrades(parsed.trades, t => resolveImportedSymbol(t.name) || t.name)) {
+      const first = group.trades[0];
+      const symbol0 = resolveImportedSymbol(first.name);
+      const existingStock = state.stocks.find(s => (symbol0 && s.symbol === symbol0) || s.name === first.name);
+      const verdict = checkOrderGroupAgainstStock(existingStock, group);
+      if (verdict === 'dup') { skippedDup += group.trades.length; continue; }
+      if (verdict === 'conflict') {
+          conflicts.push({ baseId: group.baseId, name: first.name, incomingShares: group.trades.reduce((s, t) => s + t.shares, 0) });
+          continue;
+      }
+      for (const t of group.trades) {
         const symbol = resolveImportedSymbol(t.name);
         let stock = state.stocks.find(s => (symbol && s.symbol === symbol) || s.name === t.name);
         if (!stock) {
@@ -1502,10 +1547,11 @@ function importBrokerCsvText(text) {
             addImportedWatchStock(symbol, t.name);
             imported++;
         } catch (e) { failed.push({ id: t.id, reason: e.message || '匯入失敗' }); }
+      }
     }
     if (typeof balanceWeights === 'function') balanceWeights();
     saveState();
-    return { ok: true, imported, skippedDup, skipped: parsed.skipped, failed, missing: [] };
+    return { ok: true, imported, skippedDup, skipped: parsed.skipped, failed, conflicts, missing: [] };
 }
 
 function handleCSVUpload(e) {
@@ -1533,7 +1579,8 @@ function handleCSVUpload(e) {
         const extra = [
             result.skippedDup ? `重複略過 ${result.skippedDup} 筆` : '',
             result.skipped ? `格式/驗算略過 ${result.skipped} 筆` : '',
-            result.failed.length ? `失敗 ${result.failed.length} 筆` : ''
+            result.failed.length ? `失敗 ${result.failed.length} 筆` : '',
+            result.conflicts && result.conflicts.length ? `同單部分重疊未入帳 ${result.conflicts.length} 組（${result.conflicts.map(c => c.baseId).join('、')}）` : ''
         ].filter(Boolean).join('，');
         if (typeof showToast === 'function') showToast(`已匯入 ${result.imported} 筆交易${extra ? `，${extra}` : ''}`);
         try {
@@ -1597,10 +1644,20 @@ function parsePastedTrades(text) {
 function importPastedTrades(text, options = {}) {
     const syncCash = options.syncCash !== false;
     const parsed = parsePastedTrades(text);
-    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, failed: [], errors: parsed.errors };
+    if (!parsed.ok) return { ok: false, imported: 0, skippedDup: 0, failed: [], conflicts: [], errors: parsed.errors };
     let imported = 0, skippedDup = 0;
     const failed = [];
-    for (const t of parsed.trades) {
+    const conflicts = [];
+    for (const group of groupImportedTrades(parsed.trades, t => t.symbol)) {
+      const first = group.trades[0];
+      const existingStock = (state.stocks || []).find(s => String(s.symbol || '').toUpperCase() === first.symbol) || (state.stocks || []).find(s => s.name === first.name);
+      const verdict = checkOrderGroupAgainstStock(existingStock, group);
+      if (verdict === 'dup') { skippedDup += group.trades.length; continue; }
+      if (verdict === 'conflict') {
+          conflicts.push({ baseId: group.baseId, name: first.name, incomingShares: group.trades.reduce((s, t) => s + t.shares, 0) });
+          continue;
+      }
+      for (const t of group.trades) {
         let stock = (state.stocks || []).find(s => String(s.symbol || '').toUpperCase() === t.symbol) || (state.stocks || []).find(s => s.name === t.name);
         if (!stock) {
             stock = { symbol: t.symbol, name: t.name, shares: 0, price: t.price, costPrice: 0, paidCost: 0, beta: t.name.includes('正2') ? 2 : 1, targetWeight: isETF(t.symbol, t.name) ? 1 : 0, isLocked: !isETF(t.symbol, t.name), transactions: [] };
@@ -1623,10 +1680,11 @@ function importPastedTrades(text, options = {}) {
             if (typeof recalculateStockFromTransactions === 'function') recalculateStockFromTransactions(stock);
             imported++;
         } catch (e) { failed.push({ id: t.id, reason: e.message || '匯入失敗' }); }
+      }
     }
     if (typeof balanceWeights === 'function') balanceWeights();
     saveState();
-    return { ok: true, imported, skippedDup, failed, errors: [] };
+    return { ok: true, imported, skippedDup, failed, conflicts, errors: [] };
 }
 
 function handlePasteJsonImport() {
@@ -1643,6 +1701,7 @@ function handlePasteJsonImport() {
     const parts = [`已匯入 ${result.imported} 筆`];
     if (result.skippedDup) parts.push(`略過重複 ${result.skippedDup} 筆`);
     if (result.failed.length) parts.push(`失敗 ${result.failed.length} 筆（${result.failed[0].reason}）`);
+    if (result.conflicts && result.conflicts.length) parts.push(`同單部分重疊未入帳 ${result.conflicts.length} 組（${result.conflicts.map(c => c.baseId).join('、')}）`);
     if (status) status.innerText = parts.join('，');
     if (typeof showToast === 'function') showToast(parts.join('，'));
     if (result.imported > 0) input.value = '';
@@ -1692,6 +1751,7 @@ async function handleClipboardImport() {
     const parts = [`已匯入 ${result.imported} 筆`];
     if (result.skippedDup) parts.push(`略過重複 ${result.skippedDup} 筆`);
     if (result.failed.length) parts.push(`失敗 ${result.failed.length} 筆（${result.failed[0].reason}）`);
+    if (result.conflicts && result.conflicts.length) parts.push(`同單部分重疊未入帳 ${result.conflicts.length} 組（${result.conflicts.map(c => c.baseId).join('、')}）`);
     if (typeof showToast === 'function') showToast(parts.join('，'));
     if (typeof renderTradeTab === 'function') renderTradeTab();
     if (typeof updateAllData === 'function') updateAllData();

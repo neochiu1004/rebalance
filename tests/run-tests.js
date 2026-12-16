@@ -1123,5 +1123,91 @@ test('collectHistoryFetchTargets 持股＋追蹤都入列，同代號兩邊各�
     assert(run(`collectHistoryFetchTargets({})`).length === 0, '空 state 回空陣列');
 });
 
+
+// ---------- 階段一：跨來源防重 / lowPrice 污染 / 現金分類 ----------
+const CSV_750 = '股名,日期,成交股數,淨收付,成交單價,成交價金,手續費,交易稅,稅款,委託書號,幣別,備註\n'
+    + '群益臺灣加權正2,2026/12/15,750,"-5,154",6.87,"5,152",2,0,0,k04sP,台幣,';
+const JSON_SPLIT_750 = JSON.stringify([
+    { id: '20261215-k04sP', date: '2026-12-15', symbol: '00685L', name: '群益臺灣加權正2', type: 'buy', shares: 654, price: 6.87, fee: 1, tax: 0, netAmount: 4494 },
+    { id: '20261215-k04sP-2', date: '2026-12-15', symbol: '00685L', name: '群益臺灣加權正2', type: 'buy', shares: 96, price: 6.87, fee: 0, tax: 0, netAmount: 660 }
+]);
+test('跨來源防重：CSV 750 先匯，TG JSON 654+96 整組跳過', () => {
+    run(`state.stocks = []; state.watchStocks = []; state.cash = 100000;`);
+    const r1 = run(`importBrokerCsvText(${JSON.stringify(CSV_750)})`);
+    assert(r1.imported === 1 && run(`state.stocks[0].shares`) === 750, 'CSV 入 750 股');
+    approx(run(`state.cash`), 100000 - 5154, 0.001, '現金扣一次');
+    const r2 = run(`importPastedTrades(${JSON.stringify(JSON_SPLIT_750)}, { syncCash: true })`);
+    assert(r2.imported === 0 && r2.skippedDup === 2 && r2.conflicts.length === 0, 'JSON 拆筆整組判重複: ' + JSON.stringify(r2));
+    assert(run(`state.stocks[0].shares`) === 750, '股數不重複增加');
+    approx(run(`state.cash`), 100000 - 5154, 0.001, '現金不重扣');
+});
+test('跨來源防重：TG JSON 654+96 先匯，CSV 750 整組跳過', () => {
+    run(`state.stocks = []; state.watchStocks = []; state.cash = 100000;`);
+    const r1 = run(`importPastedTrades(${JSON.stringify(JSON_SPLIT_750)}, { syncCash: true })`);
+    assert(r1.imported === 2 && run(`state.stocks[0].shares`) === 750, 'JSON 入 654+96=750 股');
+    approx(run(`state.cash`), 100000 - 5154, 0.001, '現金扣 4494+660');
+    const r2 = run(`importBrokerCsvText(${JSON.stringify(CSV_750)})`);
+    assert(r2.imported === 0 && r2.skippedDup === 1 && r2.conflicts.length === 0, 'CSV 合併筆判重複: ' + JSON.stringify(r2));
+    assert(run(`state.stocks[0].shares`) === 750, '股數維持 750');
+    approx(run(`state.cash`), 100000 - 5154, 0.001, '現金不重扣');
+});
+test('跨來源防重：部分重疊警告且不自動入帳', () => {
+    run(`state.stocks = []; state.watchStocks = []; state.cash = 100000;`);
+    const partial = JSON.stringify([JSON.parse(JSON_SPLIT_750)[0]]);
+    run(`importPastedTrades(${JSON.stringify(partial)}, { syncCash: true })`);
+    assert(run(`state.stocks[0].shares`) === 654, '先入 654 股');
+    const r = run(`importBrokerCsvText(${JSON.stringify(CSV_750)})`);
+    assert(r.imported === 0 && r.conflicts.length === 1 && r.conflicts[0].baseId === '20261215-k04sP', '部分重疊回報衝突: ' + JSON.stringify(r));
+    assert(run(`state.stocks[0].shares`) === 654, '衝突組不入帳，股數維持 654');
+});
+test('adjustForStockSplits 純函數不改寫輸入', () => {
+    const raw = [
+        { d: '2026-03-30', o: 440, h: 450, l: 430, c: 440, v: 100 },
+        { d: '2026-03-31', o: 20, h: 21, l: 19, c: 20, v: 2200 }
+    ];
+    const adj = run(`adjustForStockSplits(${JSON.stringify(raw)})`);
+    approx(adj[0].c, 20, 0.001, '分割前價格除以倍數');
+    assert(raw[0].c === 440, '輸入列未被改寫');
+});
+test('mergeHistoryRows 冪等：重複抓取三次數值不變', () => {
+    const existing = [{ d: '2026-03-27', o: 20, h: 20.5, l: 19.5, c: 20, v: 2000 }];
+    const fetched = [
+        { d: '2026-03-30', o: 440, h: 450, l: 430, c: 440, v: 100 },
+        { d: '2026-03-31', o: 20, h: 21, l: 19, c: 20, v: 2200 },
+        { d: '2026-04-01', o: 21, h: 22, l: 20, c: 21.5, v: 2000 }
+    ];
+    const once = run(`mergeHistoryRows(${JSON.stringify(existing)}, ${JSON.stringify(fetched)})`);
+    const twice = run(`mergeHistoryRows(${JSON.stringify(once)}, ${JSON.stringify(fetched)})`);
+    const thrice = run(`mergeHistoryRows(${JSON.stringify(twice)}, ${JSON.stringify(fetched)})`);
+    assert(JSON.stringify(once) === JSON.stringify(thrice), '三次合併結果一致');
+    approx(once.find(r => r.d === '2026-03-27').c, 20, 0.001, '視窗外已校正舊列不被重複除');
+    approx(Math.min(...once.map(r => r.l)), 19, 0.001, 'lowPrice 合理');
+});
+test('mergeHistoryRows 清除污染列、sanitizeStockHistory 清 lowPrice', () => {
+    const existing = [
+        { d: '2025-11-17', o: 2.4e-36, h: 2.4e-36, l: 2.4e-36, c: 2.4e-36, v: 5e44 },
+        { d: '2026-12-15', o: 21.59, h: 21.8, l: 21.09, c: 21.15, v: 100 }
+    ];
+    const merged = run(`mergeHistoryRows(${JSON.stringify(existing)}, [])`);
+    assert(merged.length === 1 && merged[0].d === '2026-12-15', '污染列被清除');
+    const stock = run(`sanitizeStockHistory({ symbol: '00631L', lowPrice: 2.4e-36, lowDate: '2025-11-17', historyFetchedDate: '2026-12-16', historyData: ${JSON.stringify(existing)} })`);
+    assert(stock.lowPrice === null && stock.lowDate === null && stock.historyFetchedDate === null, 'lowPrice 歸 null 待重抓');
+    assert(stock.historyData.length === 1, 'historyData 污染列清除');
+});
+test('現金流分類與金額到元', () => {
+    run(`state.cashFlows = [];`);
+    const f = run(`recordCashFlow(100.6, '2026-12-16', '入金', 'deposit')`);
+    assert(f.amount === 101 && f.type === 'deposit', '入金四捨五入到元且帶 type');
+    const old = run(`normalizeCashFlows([{ id: 'x', amount: 1.349999999976717, date: '2026-11-19', note: '手動調整現金' }])`);
+    assert(old[0].amount === 1 && old[0].type === 'manual', '舊資料尾數清除、type 預設 manual');
+    const bad = run(`normalizeCashFlow({ amount: -50.4, type: 'bogus' })`);
+    assert(bad.amount === -50 && bad.type === 'manual', '非法 type 歸 manual');
+    assert(run(`CASH_FLOW_TYPE_LABELS.withdraw`) === '出金', '類型標籤');
+});
+test('calculateTradingCost 淨收付到元', () => {
+    const c = run(`calculateTradingCost({ type: 'buy', price: 21.37, shares: 50, stock: { symbol: '00631L' }, feeOverride: 0 })`);
+    assert(c.netAmount === 1069, '價金 1068.5 四捨五入到元: ' + c.netAmount);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

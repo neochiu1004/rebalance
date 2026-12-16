@@ -23,6 +23,60 @@ function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
+// 金額一律四捨五入到元入帳，避免 1.3499999 之類浮點尾數累積進現金與備份。
+// 例外：匯入成交的 netAmount 以券商來源值為準（.5 依券商捨去值），不在此改寫。
+function roundMoney(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+const CASH_FLOW_TYPES = ['deposit', 'withdraw', 'dividend', 'manual'];
+const CASH_FLOW_TYPE_LABELS = { deposit: '入金', withdraw: '出金', dividend: '配息', manual: '手動調整' };
+
+// 正規化一筆現金流：金額到元、type 合法化（舊資料無 type → manual）。
+function normalizeCashFlow(flow) {
+    if (!flow || typeof flow !== 'object') return null;
+    return {
+        ...flow,
+        amount: roundMoney(flow.amount),
+        type: CASH_FLOW_TYPES.includes(flow.type) ? flow.type : 'manual'
+    };
+}
+function normalizeCashFlows(flows) {
+    return (Array.isArray(flows) ? flows : []).map(normalizeCashFlow).filter(Boolean);
+}
+
+
+// 歷史價格污染偵測：分割校正重複套用會把價格除到 e-36 級趨近 0。
+// 任一 OHLC 非有限或 <0.01 的列視為污染列，載入/匯入/合併時清除待重抓。
+function isPollutedHistoryRow(row) {
+    if (!row || typeof row !== 'object') return true;
+    return ['o', 'h', 'l', 'c'].some(k => {
+        const v = Number(row[k]);
+        return !Number.isFinite(v) || v < 0.01;
+    });
+}
+function sanitizeHistoryRows(rows) {
+    return (Array.isArray(rows) ? rows : []).filter(row => row && row.d && !isPollutedHistoryRow(row));
+}
+// 清除單檔的污染歷史與低點：lowPrice 異常 → 歸 null 並清 historyFetchedDate，下次抓取會重抓。
+function sanitizeStockHistory(stock) {
+    if (!stock || typeof stock !== 'object') return stock;
+    if (Array.isArray(stock.historyData)) {
+        const cleaned = sanitizeHistoryRows(stock.historyData);
+        if (cleaned.length !== stock.historyData.length) {
+            stock.historyData = cleaned;
+            stock.historyFetchedDate = null;
+        }
+    }
+    if (stock.lowPrice !== null && stock.lowPrice !== undefined && !(Number(stock.lowPrice) >= 0.01)) {
+        stock.lowPrice = null;
+        stock.lowDate = null;
+        stock.historyFetchedDate = null;
+    }
+    return stock;
+}
+
 const storedStocks = readStoredJson('mce_stocks', []);
 const storedWatchStocks = readStoredJson('mce_watch_stocks', []);
 const storedCashFlows = readStoredJson('mce_cash_flows', []);
@@ -30,13 +84,13 @@ const storedDividends = readStoredJson('mce_dividends', []);
 
 
 const state = {
-    cash: Number.isFinite(parseFloat(localStorage.getItem('mce_cash'))) ? parseFloat(localStorage.getItem('mce_cash')) : 0,
+    cash: Number.isFinite(parseFloat(localStorage.getItem('mce_cash'))) ? roundMoney(parseFloat(localStorage.getItem('mce_cash'))) : 0,
     targetStockRatio: Number.isFinite(parseFloat(localStorage.getItem('mce_target_stock'))) ? parseFloat(localStorage.getItem('mce_target_stock')) : 50,
     deviation: Number.isFinite(parseFloat(localStorage.getItem('mce_deviation'))) ? parseFloat(localStorage.getItem('mce_deviation')) : 5,
     cashFlowFirst: localStorage.getItem('mce_cash_flow_first') !== 'false',
-    stocks: Array.isArray(storedStocks) ? storedStocks : [],
-    watchStocks: Array.isArray(storedWatchStocks) ? storedWatchStocks : [],
-    cashFlows: Array.isArray(storedCashFlows) ? storedCashFlows : [],
+    stocks: (Array.isArray(storedStocks) ? storedStocks : []).map(sanitizeStockHistory),
+    watchStocks: (Array.isArray(storedWatchStocks) ? storedWatchStocks : []).map(sanitizeStockHistory),
+    cashFlows: normalizeCashFlows(storedCashFlows),
     dividends: Array.isArray(storedDividends) ? storedDividends : [],
     gistToken: localStorage.getItem('mce_gist_token') || '',
     gistId: localStorage.getItem('mce_gist_id') || '',
@@ -104,12 +158,12 @@ function buildBackupData() {
     return {
         version: "14.0",
         exportAt: new Date().toISOString(),
-        cash: state.cash,
+        cash: roundMoney(state.cash),
         targetStockRatio: state.targetStockRatio,
         deviation: state.deviation,
         cashFlowFirst: state.cashFlowFirst,
         rebalanceMode: state.rebalanceMode,
-        cashFlows: state.cashFlows || [],
+        cashFlows: normalizeCashFlows(state.cashFlows),
         dividends: state.dividends || [],
         stocks: state.stocks,
         watchStocks: state.watchStocks || []
@@ -228,13 +282,13 @@ function processImport(data) {
         return;
     }
     createLocalSnapshot('before-import');
-    state.cash = data.cash || 0;
+    state.cash = roundMoney(data.cash || 0);
     state.targetStockRatio = data.targetStockRatio !== undefined ? data.targetStockRatio : 50;
     state.deviation = data.deviation !== undefined ? data.deviation : 5;
     state.cashFlowFirst = data.cashFlowFirst !== undefined ? data.cashFlowFirst : true;
     state.rebalanceMode = data.rebalanceMode || 'global';
-    state.watchStocks = Array.isArray(data.watchStocks) ? data.watchStocks : [];
-    state.cashFlows = Array.isArray(data.cashFlows) ? data.cashFlows : [];
+    state.watchStocks = (Array.isArray(data.watchStocks) ? data.watchStocks : []).map(sanitizeStockHistory);
+    state.cashFlows = normalizeCashFlows(data.cashFlows);
     state.dividends = Array.isArray(data.dividends) ? data.dividends : [];
     // API 金鑰不再由備份檔匯入，避免把金鑰散播到下載檔或第三方備份。
     
@@ -259,7 +313,7 @@ function processImport(data) {
         if (Array.isArray(item.transactions) && item.transactions.length > 0 && typeof recalculateStockFromTransactions === 'function') {
             recalculateStockFromTransactions(item);
         }
-        return item;
+        return sanitizeStockHistory(item);
     });
     
     // 依序呼叫其他模組的刷新函式

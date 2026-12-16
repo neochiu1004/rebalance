@@ -134,23 +134,28 @@ function updateTrendRangeButtons() {
     });
 }
 
+// 分割校正（純函數）：回傳複製後的新陣列，絕不改寫輸入列。
+// 舊版原地改寫，且 mergeHistoryRows 把「已校正的舊列＋原始新列」整段再校正一次，
+// 抓取視窗外的舊列每次抓取都被多除一次分割倍數，價格一路除到 e-36（lowPrice 污染根因）。
 function adjustForStockSplits(data) {
-    if (!Array.isArray(data) || data.length < 2) return data;
-    for (let i = data.length - 1; i > 0; i--) {
-        const currentClose = Number(data[i].c);
-        const prevClose = Number(data[i - 1].c);
+    if (!Array.isArray(data)) return data;
+    const rows = data.map(row => ({ ...row }));
+    if (rows.length < 2) return rows;
+    for (let i = rows.length - 1; i > 0; i--) {
+        const currentClose = Number(rows[i].c);
+        const prevClose = Number(rows[i - 1].c);
         if (currentClose > 0 && prevClose > 0 && prevClose / currentClose >= 1.5) {
             const factor = prevClose / currentClose;
             for (let j = i - 1; j >= 0; j--) {
-                data[j].o = Number(data[j].o) / factor;
-                data[j].h = Number(data[j].h) / factor;
-                data[j].l = Number(data[j].l) / factor;
-                data[j].c = Number(data[j].c) / factor;
-                data[j].v = Number(data[j].v) * factor;
+                rows[j].o = Number(rows[j].o) / factor;
+                rows[j].h = Number(rows[j].h) / factor;
+                rows[j].l = Number(rows[j].l) / factor;
+                rows[j].c = Number(rows[j].c) / factor;
+                rows[j].v = Number(rows[j].v) * factor;
             }
         }
     }
-    return data;
+    return rows;
 }
 
 function getTrendHistory(stock) {
@@ -968,17 +973,31 @@ function renderTrendChart(stock) {
     });
 }
 
-// 歷史 K 線增量合併：以日期為鍵，舊資料先放、新抓資料覆蓋同日，
-// 回傳依日期升序並套用股票分割校正的陣列（與批次抓取原本的合併行為一致）。
+// 歷史 K 線增量合併（冪等）：舊列視為已校正、先清污染列；新抓原始列單獨校正後覆蓋同日。
+// 不可把合併結果整段再校正——視窗外舊列會被重複除以分割倍數（e-36 污染根因）。
+// 若新抓視窗起點與視窗外舊列出現分割級跳空（舊列未校正或已污染），丟棄視窗外舊列待重抓，不留錯值。
 function mergeHistoryRows(existingRows, fetchedRows) {
+    const fetched = adjustForStockSplits(sanitizeHistoryRows(fetchedRows))
+        .sort((a, b) => a.d.localeCompare(b.d));
+    const fetchedDates = new Set(fetched.map(item => item.d));
+    let existing = sanitizeHistoryRows(existingRows)
+        .filter(item => !fetchedDates.has(item.d))
+        .sort((a, b) => a.d.localeCompare(b.d));
+    if (fetched.length && existing.length) {
+        const firstFetched = fetched[0];
+        const before = existing.filter(item => item.d < firstFetched.d);
+        const lastBefore = before[before.length - 1];
+        if (lastBefore) {
+            const ratio = Number(lastBefore.c) / Number(firstFetched.c);
+            if (ratio >= 1.5 || ratio <= 2 / 3) {
+                existing = existing.filter(item => item.d >= firstFetched.d);
+            }
+        }
+    }
     const historyMap = new Map();
-    if (Array.isArray(existingRows)) {
-        existingRows.forEach(item => { if (item && item.d) historyMap.set(item.d, item); });
-    }
-    if (Array.isArray(fetchedRows)) {
-        fetchedRows.forEach(item => { if (item && item.d) historyMap.set(item.d, item); });
-    }
-    return adjustForStockSplits(Array.from(historyMap.values()).sort((a, b) => a.d.localeCompare(b.d)));
+    existing.forEach(item => historyMap.set(item.d, { ...item }));
+    fetched.forEach(item => historyMap.set(item.d, item));
+    return Array.from(historyMap.values()).sort((a, b) => a.d.localeCompare(b.d));
 }
 
 // 批次歷史抓取的目標清單：持股 + 追蹤股。

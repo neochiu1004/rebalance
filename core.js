@@ -12,15 +12,16 @@ function localDateStr(date = new Date()) {
 
 // 記錄一筆非交易現金進出（入金／出金／手動調整現金）。
 // 每日盈虧計算會把這類現金流排除，避免把入金誤算成獲利、出金誤算成虧損。
-function recordCashFlow(amount, date = localDateStr(), note = '現金調整') {
-    const value = Number(amount) || 0;
+function recordCashFlow(amount, date = localDateStr(), note = '現金調整', type = 'manual') {
+    const value = roundMoney(amount);
     if (!value || typeof state === 'undefined') return null;
     if (!Array.isArray(state.cashFlows)) state.cashFlows = [];
     const flow = {
         id: Date.now().toString() + Math.floor(Math.random() * 1000).toString(),
         amount: value,
         date: date || localDateStr(),
-        note
+        note,
+        type: CASH_FLOW_TYPES.includes(type) ? type : 'manual'
     };
     state.cashFlows.push(flow);
     return flow;
@@ -85,7 +86,8 @@ function calculateTradingCost({ type, price, shares, stock = {}, feeOverride = n
     const tax = type === 'sell'
         ? Math.round(amount * (isETF(stock.symbol, stock.name) ? 0.001 : 0.003))
         : 0;
-    const netAmount = type === 'buy' ? amount + fee : amount - fee - tax;
+    // 淨收付到元（價金 .5 時四捨五入）；匯入時若券商 netAmount 不同，匯入流程會以來源值回調。
+    const netAmount = roundMoney(type === 'buy' ? amount + fee : amount - fee - tax);
 
     return { amount, fee, tax, netAmount };
 }
