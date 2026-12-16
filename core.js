@@ -2,6 +2,87 @@
 // 共用交易核心：費用、持股、現金與交易紀錄
 // ==========================================
 
+
+// App 版本（與 sw.js CACHE_NAME 後綴同步維護，測試會比對兩邊一致）。
+const APP_VERSION = 'v33';
+
+// ---------- 新版提示 ----------
+// SW 有新版 waiting 時顯示提示條；使用者點更新才 skipWaiting + reload，不自動打斷操作。
+let updateBannerShownFor = '';
+function showUpdateBanner(worker, version) {
+    if (typeof document === 'undefined' || !worker) return;
+    const label = version || '新版';
+    if (updateBannerShownFor === label) return;
+    try { if (sessionStorage.getItem('mce_update_dismissed') === label) return; } catch (e) {}
+    updateBannerShownFor = label;
+    let bar = document.getElementById('app-update-banner');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'app-update-banner';
+        bar.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[120] bg-slate-900 text-white text-sm font-bold rounded-full shadow-lg px-4 py-2.5 flex items-center gap-3';
+        document.body.appendChild(bar);
+    }
+    bar.innerHTML = '';
+    const btn = document.createElement('button');
+    btn.textContent = `有新版 ${label}，點此更新`;
+    btn.onclick = () => {
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!reloaded) { reloaded = true; location.reload(); }
+        });
+        worker.postMessage({ type: 'SKIP_WAITING' });
+    };
+    const close = document.createElement('button');
+    close.textContent = '✕';
+    close.setAttribute('aria-label', '關閉更新提示');
+    close.onclick = () => {
+        try { sessionStorage.setItem('mce_update_dismissed', label); } catch (e) {}
+        bar.remove();
+    };
+    bar.appendChild(btn);
+    bar.appendChild(close);
+}
+function watchServiceWorkerUpdates(registration) {
+    if (!registration) return;
+    const promptIfWaiting = () => {
+        const worker = registration.waiting;
+        if (!worker || !navigator.serviceWorker.controller) return;
+        // 向 waiting 的 SW 問版號再顯示；問不到就顯示通用文字。
+        let answered = false;
+        const onMsg = (event) => {
+            if (event.data && event.data.type === 'SW_VERSION') {
+                answered = true;
+                navigator.serviceWorker.removeEventListener('message', onMsg);
+                showUpdateBanner(worker, event.data.version);
+            }
+        };
+        navigator.serviceWorker.addEventListener('message', onMsg);
+        worker.postMessage({ type: 'GET_VERSION' });
+        setTimeout(() => { if (!answered) showUpdateBanner(worker, ''); }, 800);
+    };
+    registration.addEventListener('updatefound', () => {
+        const installing = registration.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed') promptIfWaiting();
+        });
+    });
+    promptIfWaiting();
+    const check = () => registration.update().catch(() => {});
+    setInterval(check, 60 * 60 * 1000);
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    }
+}
+function initVersionCheck() {
+    const el = typeof document !== 'undefined' && document.getElementById('app-version');
+    if (el) el.textContent = `目前版本 ${APP_VERSION}`;
+    if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
+    navigator.serviceWorker.register('sw.js')
+        .then(watchServiceWorkerUpdates)
+        .catch(() => {});
+}
+
 // 本地日期字串（YYYY-MM-DD）。不可用 toISOString()：那是 UTC 日期，
 // 台灣時間凌晨 00:00–08:00 會得到昨天的日期，交易與抓取日期都會錯位一天。
 function localDateStr(date = new Date()) {

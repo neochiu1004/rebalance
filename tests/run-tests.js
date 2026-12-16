@@ -1333,6 +1333,40 @@ test('容許偏差新安裝預設3、監看邊界註明與偏差分開', () => {
     assert(h.includes('id="topup-watch-line"'), '水位卡有監看狀態行');
 });
 
+// ---------- 階段四：版本提示＋備份瘦身 ----------
+test('版本常數一致：APP_VERSION 與 sw CACHE_NAME 同版', () => {
+    const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+    const m = sw.match(/rebalance-shell-(v\d+)/);
+    assert(m && run('APP_VERSION') === m[1], `APP_VERSION=${run('APP_VERSION')} sw=${m && m[1]}`);
+    assert(sw.includes('SKIP_WAITING') && sw.includes('GET_VERSION'), 'SW 支援更新訊息');
+    const h = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert(h.includes('id="app-version"') && h.includes('initVersionCheck'), '設定頁顯示版號並啟動檢查');
+});
+test('備份瘦身：預設排除 historyData、完整備份保留', () => {
+    run(`state.stocks = [{ symbol:'00631L', name:'正2', shares:100, historyData:[{d:'2026-12-15',o:21,h:22,l:20,c:21,v:1}], historyFetchedDate:'2026-12-15', transactions:[] }];
+         state.watchStocks = [{ symbol:'2330', name:'台積電', historyData:[{d:'2026-12-15',o:1,h:1,l:1,c:1,v:1}] }];`);
+    const slim = run(`buildBackupData()`);
+    assert(!('historyData' in slim.stocks[0]) && !('historyData' in slim.watchStocks[0]), '瘦身備份無 historyData');
+    assert(slim.stocks[0].historyFetchedDate === null, '瘦身後抓取日期清空待重抓');
+    assert(run(`state.stocks[0].historyData.length`) === 1, '不改動記憶體原資料');
+    const full = run(`buildBackupData({ includeHistory: true })`);
+    assert(full.stocks[0].historyData.length === 1, '完整備份保留歷史');
+});
+test('無 history 備份匯入相容：補空陣列不報錯', () => {
+    run(`state.finmindToken = '';`);
+    const slim = run(`JSON.parse(JSON.stringify(buildBackupData()))`);
+    run(`processImport(${JSON.stringify(slim)})`);
+    assert(run(`Array.isArray(state.stocks[0].historyData) && state.stocks[0].historyData.length === 0`), '持股 history 補空陣列');
+    assert(run(`Array.isArray(state.watchStocks[0].historyData)`), '追蹤股 history 補空陣列');
+    assert(run(`state.stocks[0].shares`) === 100, '股數保留');
+});
+test('舊格式完整備份匯入相容：history 保留', () => {
+    const old = { version:'14.0', cash: 1000, stocks: [{ symbol:'00631L', name:'正2', shares:50, historyData:[{d:'2026-12-15',o:21,h:22,l:20,c:21,v:1}], historyFetchedDate:'2026-12-15', transactions:[] }], watchStocks: [] };
+    run(`processImport(${JSON.stringify(old)})`);
+    assert(run(`state.stocks[0].historyData.length`) === 1, '舊備份歷史保留');
+    assert(run(`state.stocks[0].historyFetchedDate`) === '2026-12-15', '抓取日期保留');
+});
+
 asyncTests().then(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);

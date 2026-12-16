@@ -159,7 +159,17 @@ function isETFOrLeveraged(symbol, name) {
     return s.endsWith('L') || s.endsWith('D') || s.startsWith('00') || n.includes('正2') || n.includes('反1') || n.includes('ETF');
 }
 
-function buildBackupData() {
+// 備份序列化：預設排除 historyData（可重抓、佔備份大半）；includeHistory 時保留完整歷史。
+// 匯出、Gist 同步、本機快照共用此函數，瘦身一併生效；還原時 processImport 會補空陣列並觸發重抓。
+function stripHistoryForBackup(stocks) {
+    return (Array.isArray(stocks) ? stocks : []).map(s => {
+        if (!s || typeof s !== 'object') return s;
+        const { historyData, ...rest } = s;
+        return { ...rest, historyFetchedDate: null };
+    });
+}
+function buildBackupData(options = {}) {
+    const includeHistory = options && options.includeHistory === true;
     return {
         version: "14.0",
         exportAt: new Date().toISOString(),
@@ -171,8 +181,8 @@ function buildBackupData() {
         topUpWatch: state.topUpWatch || {},
         cashFlows: normalizeCashFlows(state.cashFlows),
         dividends: state.dividends || [],
-        stocks: state.stocks,
-        watchStocks: state.watchStocks || []
+        stocks: includeHistory ? state.stocks : stripHistoryForBackup(state.stocks),
+        watchStocks: includeHistory ? (state.watchStocks || []) : stripHistoryForBackup(state.watchStocks)
     };
 }
 
@@ -262,14 +272,14 @@ function restoreLocalSnapshot(index) {
     return true;
 }
 
-function exportBackup() {
-    const data = buildBackupData();
+function exportBackup(includeHistory = false) {
+    const data = buildBackupData({ includeHistory });
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     const dateStr = localDateStr();
-    a.download = `rebalance_backup_${dateStr}.json`;
+    a.download = `rebalance_backup_${dateStr}${includeHistory ? '_full' : ''}.json`;
     a.click();
     URL.revokeObjectURL(url);
     if (typeof showToast === 'function') showToast('備份檔已開始下載');
@@ -316,7 +326,11 @@ function processImport(data) {
     state.topUpWatch = (data.topUpWatch && typeof data.topUpWatch === 'object') ? data.topUpWatch : {};
     state.cashFlowFirst = data.cashFlowFirst !== undefined ? data.cashFlowFirst : true;
     state.rebalanceMode = data.rebalanceMode || 'global';
-    state.watchStocks = (Array.isArray(data.watchStocks) ? data.watchStocks : []).map(sanitizeStockHistory);
+    state.watchStocks = (Array.isArray(data.watchStocks) ? data.watchStocks : []).map(s => sanitizeStockHistory({
+        ...s,
+        historyData: Array.isArray(s && s.historyData) ? s.historyData : [],
+        historyFetchedDate: (s && Array.isArray(s.historyData) && s.historyData.length) ? (s.historyFetchedDate || null) : null
+    }));
     state.cashFlows = normalizeCashFlows(data.cashFlows);
     state.dividends = Array.isArray(data.dividends) ? data.dividends : [];
     // API 金鑰不再由備份檔匯入，避免把金鑰散播到下載檔或第三方備份。
@@ -333,7 +347,8 @@ function processImport(data) {
             lowDate: s.lowDate !== undefined ? s.lowDate : null,
             waterLevelSource: s.waterLevelSource || 'finmind',
             lastFetchedAt: Number.isFinite(s.lastFetchedAt) ? s.lastFetchedAt : null,
-            historyFetchedDate: s.historyFetchedDate || null,
+            historyData: Array.isArray(s.historyData) ? s.historyData : [],
+            historyFetchedDate: (Array.isArray(s.historyData) && s.historyData.length) ? (s.historyFetchedDate || null) : null,
             realizedPnl: Number.isFinite(Number(s.realizedPnl)) ? Number(s.realizedPnl) : 0,
             transactions: s.transactions || [] // 確保新版交易簿相容並保留
         };
@@ -350,5 +365,8 @@ function processImport(data) {
     saveState();
     if (typeof initUI === 'function') initUI(); 
     if (typeof updateAllData === 'function') updateAllData();
+    // 瘦身備份無 historyData：補空陣列後觸發既有歷史抓取補齊（無 token 時安靜略過）。
+    const needsHistory = [...state.stocks, ...state.watchStocks].some(s => !Array.isArray(s.historyData) || s.historyData.length === 0);
+    if (needsHistory && state.finmindToken && typeof fetchFinmindHighLow === 'function') fetchFinmindHighLow({ auto: true }).catch(() => {});
     if (typeof showToast === 'function') showToast('資料已成功還原');
 }

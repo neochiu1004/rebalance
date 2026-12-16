@@ -1,5 +1,5 @@
 // Service Worker：App Shell 快取（同源 GET 才處理，API 請求不快取）
-const CACHE_NAME = 'rebalance-shell-v32';
+const CACHE_NAME = 'rebalance-shell-v33';
 const SHELL_FILES = [
     './',
     './index.html',
@@ -23,7 +23,7 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then(cache => cache.addAll(SHELL_FILES))
-            .then(() => self.skipWaiting())
+            // 不自動 skipWaiting：等使用者點更新提示才切換，避免操作中被 reload 打斷
             .catch(() => {})
     );
 });
@@ -52,4 +52,12 @@ self.addEventListener('fetch', (event) => {
             })
             .catch(() => caches.match(event.request))
     );
+});
+
+self.addEventListener('message', (event) => {
+    if (!event.data) return;
+    if (event.data.type === 'SKIP_WAITING') self.skipWaiting();
+    if (event.data.type === 'GET_VERSION' && event.source) {
+        event.source.postMessage({ type: 'SW_VERSION', version: CACHE_NAME.replace('rebalance-shell-', '') });
+    }
 });
