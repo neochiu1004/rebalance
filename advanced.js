@@ -242,7 +242,7 @@ function renderSnapshotCard() {
         </div>`).join('')
         : '<div class="text-slate-400 font-semibold py-1">尚無快照</div>';
     el.innerHTML = `<h2 class="font-bold text-slate-800 mb-2">本機自動備份快照</h2>
-        <p class="text-xs font-semibold text-slate-400 mb-3">覆蓋匯入前、每日首次開啟會自動留一份，最多保留 5 份；只存這台裝置的瀏覽器。</p>
+        <p class="text-xs font-semibold text-slate-400 mb-3">每日第一次開啟自動備份一份（保留最近 7 份）、覆蓋匯入前也會留一份；手動快照不刪。只存這台裝置的瀏覽器。</p>
         <div class="text-xs mb-3">${rows}</div>
         <button onclick="createManualSnapshot()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">立即建立快照</button>`;
 }
@@ -304,10 +304,8 @@ function initAdvancedFeatures() {
     const uploadEl = document.getElementById('gist-auto-upload');
     if (uploadEl) uploadEl.checked = !!state.gistAutoUpload;
     renderGistSyncStatus();
-    // 每日首次開啟自動留一份快照
-    const snapshots = listLocalSnapshots();
-    const today = localDateStr();
-    if (!snapshots.some(s => String(s.at || '').startsWith(today))) createLocalSnapshot('auto-daily');
+    // 每日第一次開啟自動備份一份本機快照（Asia/Taipei 日期判定，同日不重複）
+    ensureDailySnapshot();
     renderAdvancedFeatures(true);
     setTimeout(() => { maybeAutoGistSync(); }, 3000);
 }

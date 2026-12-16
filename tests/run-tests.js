@@ -1209,6 +1209,28 @@ test('calculateTradingCost 淨收付到元', () => {
     assert(c.netAmount === 1069, '價金 1068.5 四捨五入到元: ' + c.netAmount);
 });
 
+test('每日首次開啟自動快照：同日不重複、隔日新建（Asia/Taipei 日期）', () => {
+    run(`localStorage.removeItem('mce_snapshots');`);
+    // 台北 2026-12-16 01:00 = UTC 12-15 17:00，舊邏輯用 UTC 日期字串會誤判
+    assert(run(`ensureDailySnapshot(new Date('2026-12-15T17:00:00Z'))`) === true, '首次開啟建立');
+    assert(run(`ensureDailySnapshot(new Date('2026-12-16T10:00:00Z'))`) === false, '同日（台北）第二次開啟不重複建');
+    assert(run(`listLocalSnapshots().filter(s => s.reason === 'auto-daily').length`) === 1);
+    assert(run(`listLocalSnapshots()[0].date`) === '2026-12-16', '記錄台北日期');
+    assert(run(`ensureDailySnapshot(new Date('2026-12-16T17:30:00Z'))`) === true, '隔日（台北 12-17）新建');
+    assert(run(`listLocalSnapshots().filter(s => s.reason === 'auto-daily').length`) === 2);
+});
+test('快照保留：自動保留最近 7 份刪最舊、手動不刪', () => {
+    run(`localStorage.removeItem('mce_snapshots'); createLocalSnapshot('manual', new Date('2026-12-01T00:00:00Z'));`);
+    for (let d = 2; d <= 10; d++) {
+        run(`createLocalSnapshot('auto-daily', new Date('2026-12-${String(d).padStart(2, '0')}T00:00:00Z'))`);
+    }
+    const autos = run(`listLocalSnapshots().filter(s => s.reason === 'auto-daily').map(s => s.date)`);
+    assert(autos.length === 7, '自動快照保留 7 份: ' + autos.length);
+    assert(!autos.includes('2026-12-02') && !autos.includes('2026-12-03'), '最舊兩份被刪');
+    assert(run(`listLocalSnapshots().some(s => s.reason === 'manual')`), '手動快照保留');
+    run(`localStorage.removeItem('mce_snapshots');`);
+});
+
 // ---------- Gist 自動上傳（階段二） ----------
 async function asyncTests() {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));

@@ -212,20 +212,42 @@ function validateBackupData(data) {
     return { ok: errors.length === 0, errors };
 }
 
-// ---------- 本機自動備份快照（覆蓋匯入前、每日首次、或手動建立；保留最近 5 份） ----------
+// ---------- 本機自動備份快照（每日首次開啟自動一份、覆蓋匯入前、或手動建立） ----------
+// 保留策略：每日自動快照最近 7 份、匯入前快照最近 3 份、手動快照不刪。
+function taipeiDateStr(date = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
 function listLocalSnapshots() {
     return readStoredJson('mce_snapshots', []);
 }
-function createLocalSnapshot(reason = 'manual') {
+function pruneSnapshots(snapshots) {
+    const caps = { 'auto-daily': 7, 'before-import': 3 };
+    const seen = {};
+    return snapshots.filter(snap => {
+        const cap = caps[snap && snap.reason];
+        if (!cap) return true; // manual 等其他快照不刪
+        seen[snap.reason] = (seen[snap.reason] || 0) + 1;
+        return seen[snap.reason] <= cap;
+    });
+}
+function createLocalSnapshot(reason = 'manual', now = new Date()) {
     try {
         const snapshots = listLocalSnapshots();
-        snapshots.unshift({ at: new Date().toISOString(), reason, data: buildBackupData() });
-        safeSetItem('mce_snapshots', JSON.stringify(snapshots.slice(0, 5)));
+        snapshots.unshift({ at: now.toISOString(), date: taipeiDateStr(now), reason, data: buildBackupData() });
+        safeSetItem('mce_snapshots', JSON.stringify(pruneSnapshots(snapshots)));
         return true;
     } catch (error) {
         console.warn('建立本機快照失敗', error);
         return false;
     }
+}
+// 每日第一次開啟 app 時自動備份：以 Asia/Taipei 日期判定，同日已有自動快照就不重複建。
+function ensureDailySnapshot(now = new Date()) {
+    const today = taipeiDateStr(now);
+    const exists = listLocalSnapshots().some(snap => snap && snap.reason === 'auto-daily' &&
+        (snap.date === today || (!snap.date && snap.at && taipeiDateStr(new Date(snap.at)) === today)));
+    if (exists) return false;
+    return createLocalSnapshot('auto-daily', now);
 }
 function restoreLocalSnapshot(index) {
     const snapshots = listLocalSnapshots();
