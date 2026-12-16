@@ -232,7 +232,7 @@ function syncWeightUI() {
                 if (dActionEl) dActionEl.innerText = "無法試算";
                 if (dSharesEl) dSharesEl.innerText = "--";
                 if (dValEl) dValEl.innerText = "--";
-                dContainerEl.className = "text-[11px] font-medium text-slate-400 flex justify-between";
+                dContainerEl.className = "text-xs font-medium text-slate-400 flex justify-between";
             } else {
                 const targetShares = targetValue / price;
                 const diffShares = diffValue / price;
@@ -250,8 +250,8 @@ function syncWeightUI() {
                 if (dValEl) dValEl.innerText = diffValStr;
 
                 dContainerEl.className = isBuy 
-                    ? "text-[11px] font-medium text-[#22C55E] flex justify-between" 
-                    : "text-[11px] font-medium text-[#EF4444] flex justify-between";
+                    ? "text-xs font-medium text-[#22C55E] flex justify-between" 
+                    : "text-xs font-medium text-[#EF4444] flex justify-between";
             }
         }
     });
@@ -591,15 +591,15 @@ function renderRebalanceResult(metrics) {
         const actionColorClass = isBuy ? 'text-slate-900 font-black' : 'text-[#EF4444] font-black';
         const nameDisplay = escapeHtml(formatStockName(s));
         const actionDetail = `<div class="text-sm ${actionColorClass}">${actionType} ${fmt(suggestShares)} 股</div>
-               <div class="text-[11px] text-slate-500 font-medium">計算股價 NT$${fmtPrice(currentPrice)}</div>
-               <div class="text-[11px] text-slate-500 font-medium">${isBuy ? '買進總成本' : '賣出實收'} NT$${fmt(suggestedTrade.netAmount)}</div>
-               <div class="text-[10px] text-slate-400">成交 NT$${fmt(suggestedTrade.amount)} · 手續費 NT$${fmt(suggestedTrade.fee)}${suggestedTrade.tax > 0 ? ` · 稅 NT$${fmt(suggestedTrade.tax)}` : ''}</div>`;
-        const customBadge = planItem.isCustom ? `<div class="text-[10px] font-bold text-blue-600">🎯 自訂目標 ${fmt(planItem.targetShares)} 股（目前 ${fmt(s.shares)} 股）</div>` : '';
+               <div class="text-xs text-slate-500 font-medium">計算股價 NT$${fmtPrice(currentPrice)}</div>
+               <div class="text-xs text-slate-500 font-medium">${isBuy ? '買進總成本' : '賣出實收'} NT$${fmt(suggestedTrade.netAmount)}</div>
+               <div class="text-xs text-slate-400">成交 NT$${fmt(suggestedTrade.amount)} · 手續費 NT$${fmt(suggestedTrade.fee)}${suggestedTrade.tax > 0 ? ` · 稅 NT$${fmt(suggestedTrade.tax)}` : ''}</div>`;
+        const customBadge = planItem.isCustom ? `<div class="text-xs font-bold text-blue-600">🎯 自訂目標 ${fmt(planItem.targetShares)} 股（目前 ${fmt(s.shares)} 股）</div>` : '';
         const averageCostDetail = currentPrice > 0 && postAverageCost > 0
-            ? `<div class="mt-1 text-[10px] font-bold ${averageCostChangeClass}">再平衡後均價 @${fmtPrice(postAverageCost)} · 與現有均價 ${averageCostChange}</div>`
+            ? `<div class="mt-1 text-xs font-bold ${averageCostChangeClass}">再平衡後均價 @${fmtPrice(postAverageCost)} · 與現有均價 ${averageCostChange}</div>`
             : currentPrice > 0
-                ? '<div class="mt-1 text-[10px] text-slate-400">再平衡後均價 --（本次將清空持股）</div>'
-                : '<div class="mt-1 text-[10px] text-slate-400">無法試算再平衡後均價</div>';
+                ? '<div class="mt-1 text-xs text-slate-400">再平衡後均價 --（本次將清空持股）</div>'
+                : '<div class="mt-1 text-xs text-slate-400">無法試算再平衡後均價</div>';
 
         subItemsHTML += `
         <div class="flex justify-between items-center py-3 border-b border-slate-100 last:border-0 px-1">
@@ -652,7 +652,7 @@ function renderRebalanceResult(metrics) {
         </div>
         
         <div class="bg-white rounded-xl p-3 border border-slate-100 shadow-inner">
-            <div class="text-[11px] font-bold text-slate-400 mb-1 px-1">個股調整細節：</div>
+            <div class="text-xs font-bold text-slate-400 mb-1 px-1">個股調整細節：</div>
             ${subItemsHTML}
         </div>
     </div>`;
@@ -680,7 +680,7 @@ function renderTargetStockWeights() {
         <div class="flex flex-col p-3 hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0 ${isExcluded ? 'opacity-50' : ''}">
             <div class="flex justify-between items-center mb-2">
                 <span class="font-bold text-sm truncate pr-3 text-slate-800">${escapeHtml(formatStockName ? formatStockName(s) : (s.name || s.symbol))}</span>
-                <button onclick="toggleLock(${idx})" class="text-[10px] font-bold px-2.5 py-1 rounded-md transition-all active:scale-95 border ${s.isLocked ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border-slate-200'}">
+                <button onclick="toggleLock(${idx})" class="text-xs font-bold px-2.5 py-1 rounded-md transition-all active:scale-95 border ${s.isLocked ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border-slate-200'}">
                     ${s.isLocked ? '📌 已指定' : '🔓 自動分配'}
                 </button>
             </div>
@@ -692,18 +692,18 @@ function renderTargetStockWeights() {
                 <span id="weight-text-${idx}" class="text-sm font-black ${s.isLocked ? 'text-blue-600' : 'text-slate-600'} w-12 text-right">${fmtPct(s.targetWeight)}%</span>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-100/60 flex flex-col gap-1">
-                <div class="text-[11px] text-slate-500 font-medium flex justify-between">
+                <div class="text-xs text-slate-500 font-medium flex justify-between">
                     <span>📊 調整後: <span id="target-shares-${idx}" class="font-bold text-slate-700">--</span> 股</span>
                     <span id="target-val-${idx}" class="font-bold text-slate-700">--</span>
                 </div>
-                <div class="text-[11px] font-medium text-slate-400 flex justify-between" id="diff-container-${idx}">
+                <div class="text-xs font-medium text-slate-400 flex justify-between" id="diff-container-${idx}">
                     <span>💡 <span id="diff-action-${idx}">異動</span>: <span id="diff-shares-${idx}" class="font-bold">--</span> 股</span>
                     <span id="diff-val-${idx}" class="font-bold">--</span>
                 </div>
                 <div class="mt-1.5 flex items-center gap-2">
-                    <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">🎯 自訂目標總股數</span>
+                    <span class="text-xs font-bold text-slate-500 whitespace-nowrap">🎯 自訂目標總股數</span>
                     <input type="number" min="0" step="1" inputmode="numeric" placeholder="未設定" value="${customTargetShares[s.symbol] !== undefined ? customTargetShares[s.symbol] : ''}" onchange="setCustomTargetShares(${idx}, this.value)" class="w-24 px-2 py-1 text-sm font-bold text-slate-800 bg-white border border-slate-200 rounded-md">
-                    ${customTargetShares[s.symbol] !== undefined ? `<button onclick="clearCustomTargetShares(${idx})" class="text-[10px] font-bold px-2 py-1 rounded-md border border-slate-200 bg-slate-50 text-slate-500">清除</button>` : '<span class="text-[10px] text-slate-400 font-medium">重整即清除</span>'}
+                    ${customTargetShares[s.symbol] !== undefined ? `<button onclick="clearCustomTargetShares(${idx})" class="text-xs font-bold px-2 py-1 rounded-md border border-slate-200 bg-slate-50 text-slate-500">清除</button>` : '<span class="text-xs text-slate-400 font-medium">重整即清除</span>'}
                 </div>
             </div>
         </div>`;
@@ -718,17 +718,17 @@ function renderTargetStockWeights() {
     container.innerHTML = `
         <div class="bg-white">
             <div class="flex justify-between items-end px-3 py-2.5 bg-slate-100/80 border-b border-slate-200/60">
-                <span class="text-[11px] font-bold text-slate-600 tracking-wide flex items-center gap-1.5"><span class="text-sm">📌</span> 已指定比例</span>
-                <span class="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded shadow-sm border border-slate-200">總和: <span id="locked-sum-text" class="text-slate-800">${fmtPct(lockedSum)}</span>%</span>
+                <span class="text-xs font-bold text-slate-600 tracking-wide flex items-center gap-1.5"><span class="text-sm">📌</span> 已指定比例</span>
+                <span class="text-xs font-bold text-slate-500 bg-white px-2 py-0.5 rounded shadow-sm border border-slate-200">總和: <span id="locked-sum-text" class="text-slate-800">${fmtPct(lockedSum)}</span>%</span>
             </div>
-            <div class="pb-1">${lockedStocks.length > 0 ? lockedStocks.join('') : '<div class="text-[11px] text-slate-400 font-semibold text-center py-4 bg-slate-50/50">尚無鎖定項目</div>'}</div>
+            <div class="pb-1">${lockedStocks.length > 0 ? lockedStocks.join('') : '<div class="text-xs text-slate-400 font-semibold text-center py-4 bg-slate-50/50">尚無鎖定項目</div>'}</div>
         </div>
         <div class="border-t-2 border-slate-100/80">
             <div class="flex justify-between items-end px-3 py-2.5 bg-blue-50/50 border-b border-slate-100/80">
-                <span class="text-[11px] font-bold text-blue-700 tracking-wide flex items-center gap-1.5"><span class="text-sm">🔓</span> 自動均分部位</span>
-                <span class="text-[10px] font-bold text-blue-600 bg-white px-2 py-0.5 rounded shadow-sm border border-blue-100">剩餘: <span id="auto-remain-text" class="text-blue-800">${fmtPct(remain)}</span>%</span>
+                <span class="text-xs font-bold text-blue-700 tracking-wide flex items-center gap-1.5"><span class="text-sm">🔓</span> 自動均分部位</span>
+                <span class="text-xs font-bold text-blue-600 bg-white px-2 py-0.5 rounded shadow-sm border border-blue-100">剩餘: <span id="auto-remain-text" class="text-blue-800">${fmtPct(remain)}</span>%</span>
             </div>
-            <div>${autoStocks.length > 0 ? autoStocks.join('') : '<div class="text-[11px] text-slate-400 font-semibold text-center py-4 bg-slate-50/50">項目已全部鎖定指定</div>'}</div>
+            <div>${autoStocks.length > 0 ? autoStocks.join('') : '<div class="text-xs text-slate-400 font-semibold text-center py-4 bg-slate-50/50">項目已全部鎖定指定</div>'}</div>
         </div>
     `;
     

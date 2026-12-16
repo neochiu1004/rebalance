@@ -325,9 +325,9 @@ function renderDailyPnlChart(rows) {
     const cumulativeClass = latest.cumulativePnl >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
     const annualClass = (latest.annualPnl || 0) >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
     summary.innerHTML = `
-        <div><div class="text-[10px] font-bold text-slate-400">最新每日盈虧</div><div class="text-lg font-black ${pnlClass}">${latest.dailyPnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.dailyPnl))}</div></div>
-        <div><div class="text-[10px] font-bold text-slate-400">${String(latest.date || '').slice(0, 4)} 年度損益</div><div class="text-lg font-black ${annualClass}">${(latest.annualPnl || 0) >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.annualPnl || 0))}</div></div>
-        <div class="text-right"><div class="text-[10px] font-bold text-slate-400">累計盈虧</div><div class="text-lg font-black ${cumulativeClass}">${latest.cumulativePnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.cumulativePnl))}</div></div>`;
+        <div><div class="text-xs font-bold text-slate-400">最新每日盈虧</div><div class="text-lg font-black ${pnlClass}">${latest.dailyPnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.dailyPnl))}</div></div>
+        <div><div class="text-xs font-bold text-slate-400">${String(latest.date || '').slice(0, 4)} 年度損益</div><div class="text-lg font-black ${annualClass}">${(latest.annualPnl || 0) >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.annualPnl || 0))}</div></div>
+        <div class="text-right"><div class="text-xs font-bold text-slate-400">累計盈虧</div><div class="text-lg font-black ${cumulativeClass}">${latest.cumulativePnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(latest.cumulativePnl))}</div></div>`;
 
     const scrubber = document.getElementById('daily-pnl-scrubber');
     const scrubberDate = document.getElementById('daily-pnl-scrubber-date');
@@ -337,9 +337,9 @@ function renderDailyPnlChart(rows) {
         const cumCls = item.cumulativePnl >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
         const annCls = (item.annualPnl || 0) >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
         summary.innerHTML = `
-            <div><div class="text-[10px] font-bold text-slate-400">${item.date} 盈虧</div><div class="text-lg font-black ${pnlCls}">${item.dailyPnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.dailyPnl))}</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">${String(item.date || '').slice(0, 4)} 年度損益</div><div class="text-lg font-black ${annCls}">${(item.annualPnl || 0) >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.annualPnl || 0))}</div></div>
-            <div class="text-right"><div class="text-[10px] font-bold text-slate-400">累計盈虧</div><div class="text-lg font-black ${cumCls}">${item.cumulativePnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.cumulativePnl))}</div></div>`;
+            <div><div class="text-xs font-bold text-slate-400">${item.date} 盈虧</div><div class="text-lg font-black ${pnlCls}">${item.dailyPnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.dailyPnl))}</div></div>
+            <div><div class="text-xs font-bold text-slate-400">${String(item.date || '').slice(0, 4)} 年度損益</div><div class="text-lg font-black ${annCls}">${(item.annualPnl || 0) >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.annualPnl || 0))}</div></div>
+            <div class="text-right"><div class="text-xs font-bold text-slate-400">累計盈虧</div><div class="text-lg font-black ${cumCls}">${item.cumulativePnl >= 0 ? '+' : '-'}NT$${fmt(Math.abs(item.cumulativePnl))}</div></div>`;
         if (scrubberDate) scrubberDate.textContent = item.date.slice(5);
     };
 
@@ -413,7 +413,7 @@ function renderDailyPerformanceTable() {
     container.innerHTML = `
         <div class="glass-card overflow-hidden">
             <div class="overflow-x-auto max-h-[480px] overflow-y-auto">
-                <table class="w-full min-w-[680px] text-[11px]">
+                <table class="w-full min-w-[680px] text-xs">
                     <thead class="sticky top-0 bg-slate-100/95 text-slate-500 font-black z-10">
                         <tr>
                             <th class="px-3 py-2.5 text-left">日期</th>
@@ -522,6 +522,8 @@ function updateAllData() {
     if (elCashVal) elCashVal.innerText = fmt(state.cash);
     if (elChartCenter) elChartCenter.innerText = `現金 ${metrics.displayCashRatio.toFixed(1)}%`;
     if (elCashRatio) elCashRatio.innerText = `${metrics.displayCashRatio.toFixed(1)}%`;
+    const elWaterPct = document.getElementById('asset-water-pct');
+    if (elWaterPct) elWaterPct.innerText = `${(100 - metrics.displayCashRatio).toFixed(1)}%`;
 
     const pBeta = document.getElementById('portfolio-beta');
     const tBeta = document.getElementById('target-portfolio-beta');

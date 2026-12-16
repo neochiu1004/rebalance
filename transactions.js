@@ -153,16 +153,16 @@ function renderTransactionList(index) {
                 <div>
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-black text-slate-800">${typeLabel} ${fmt(t.shares)} 股</span>
-                        <span class="text-[10px] font-bold text-slate-400">${escapeHtml(t.date || '')}</span>
+                        <span class="text-xs font-bold text-slate-400">${escapeHtml(t.date || '')}</span>
                     </div>
-                    <div class="text-[11px] font-medium text-slate-500 mt-0.5">
+                    <div class="text-xs font-medium text-slate-500 mt-0.5">
                         單價 @${fmtPrice(t.price)} | 手續費 ${escapeHtml(String(t.fee ?? ''))}${!isBuy ? ` | 稅 ${escapeHtml(String(t.tax ?? ''))}` : ''}
                     </div>
                 </div>
             </div>
             <div class="text-right shrink-0">
                 <div class="text-sm font-black ${amountColor}">${sign}NT$${fmt(displayAmount)}</div>
-                <button onclick="deleteTransaction(${index}, '${t.id}')" class="text-[10px] font-bold text-red-400 hover:text-red-600 mt-1 inline-block">刪除</button>
+                <button onclick="deleteTransaction(${index}, '${t.id}')" class="text-xs font-bold text-red-400 hover:text-red-600 mt-1 inline-block">刪除</button>
             </div>
         </div>`;
     }).join('');
@@ -176,14 +176,14 @@ function renderTransactionList(index) {
                 <div>
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-black text-slate-800">現金股利</span>
-                        <span class="text-[10px] font-bold text-slate-400">${escapeHtml(d.date || '')}</span>
+                        <span class="text-xs font-bold text-slate-400">${escapeHtml(d.date || '')}</span>
                     </div>
-                    <div class="text-[11px] font-medium text-slate-500 mt-0.5">已入帳交割戶現金</div>
+                    <div class="text-xs font-medium text-slate-500 mt-0.5">已入帳交割戶現金</div>
                 </div>
             </div>
             <div class="text-right shrink-0">
                 <div class="text-sm font-black text-amber-600">+NT$${fmt(Number(d.amount) || 0)}</div>
-                <button onclick="deleteDividend('${d.id}')" class="text-[10px] font-bold text-red-400 hover:text-red-600 mt-1 inline-block">刪除</button>
+                <button onclick="deleteDividend('${d.id}')" class="text-xs font-bold text-red-400 hover:text-red-600 mt-1 inline-block">刪除</button>
             </div>
         </div>`).join('');
     }
@@ -414,8 +414,8 @@ function renderEntryJudgementCard(stock) {
             <div class="text-2xl font-black ${color}">${j.label}</div>
             <div class="text-xl font-black text-slate-900">${fmtPrice(j.currentPrice)}</div>
         </div>
-        <div class="mt-2 text-[11px] font-semibold text-slate-500 flex flex-wrap gap-x-3 gap-y-1">${parts.map(p => `<span>${p}</span>`).join('')}</div>
-        ${hasTrial ? `<div class="mt-1 text-[11px] font-semibold text-slate-500">現在買｜最便宜一批 ${fmtPct(j.vsCheapestPct)}｜最貴一批 ${fmtPct(j.vsMostExpensivePct)}｜均價 ${j.vsAvgCostPerShare === null ? '—' : (j.vsAvgCostPerShare >= 0 ? '+' : '') + fmtPrice(j.vsAvgCostPerShare) + '/股'}</div>` : ''}`;
+        <div class="mt-2 text-xs font-semibold text-slate-500 flex flex-wrap gap-x-3 gap-y-1">${parts.map(p => `<span>${p}</span>`).join('')}</div>
+        ${hasTrial ? `<div class="mt-1 text-xs font-semibold text-slate-500">現在買｜最便宜一批 ${fmtPct(j.vsCheapestPct)}｜最貴一批 ${fmtPct(j.vsMostExpensivePct)}｜均價 ${j.vsAvgCostPerShare === null ? '—' : (j.vsAvgCostPerShare >= 0 ? '+' : '') + fmtPrice(j.vsAvgCostPerShare) + '/股'}</div>` : ''}`;
 }
 
 // 純函數：每日持股趨勢（由舊到新）。由 buildDailyChanges 的每日列衍生，只含真正交易日
@@ -470,7 +470,7 @@ function renderHoldingTrend(index) {
     const tableEl = document.getElementById('holding-trend-table');
     if (tableEl) {
         tableEl.innerHTML = `
-        <table class="w-full text-[11px] font-semibold text-slate-600">
+        <table class="w-full text-xs font-semibold text-slate-600">
             <thead>
                 <tr class="text-slate-400 text-left border-b border-slate-100">
                     <th class="py-1 pr-2 font-bold">日期</th>
@@ -546,14 +546,14 @@ function renderDailyChangesList(index) {
             ].filter(Boolean).join('｜');
         const realizedText = row.sellShares > 0 ? `｜已實現 ${fmtSignedMoney(row.realizedPnl)}` : '';
         const lotHtml = (row.remainingLots || []).map(lot => `
-            <div class="text-[11px] font-semibold ${lot.spreadTotal >= 0 ? 'text-emerald-600' : 'text-rose-500'} mt-0.5">持有 ${fmt(lot.remainingShares)} 股 @${fmtPrice(lot.buyPrice)}｜價差 ${fmtSignedMoney(lot.spreadTotal)} (${lot.spreadPct === null ? '—' : (lot.spreadPct >= 0 ? '+' : '') + lot.spreadPct.toFixed(2) + '%'})</div>`).join('');
+            <div class="text-xs font-semibold ${lot.spreadTotal >= 0 ? 'text-emerald-600' : 'text-rose-500'} mt-0.5">持有 ${fmt(lot.remainingShares)} 股 @${fmtPrice(lot.buyPrice)}｜價差 ${fmtSignedMoney(lot.spreadTotal)} (${lot.spreadPct === null ? '—' : (lot.spreadPct >= 0 ? '+' : '') + lot.spreadPct.toFixed(2) + '%'})</div>`).join('');
         return `
         <div class="p-3 bg-white rounded-2xl border border-slate-100 shadow-sm">
             <div class="flex justify-between items-center gap-2">
                 <span class="text-xs font-black text-slate-800">${title}</span>
                 <span class="text-xs font-bold text-slate-600">${changeText}</span>
             </div>
-            <div class="text-[11px] font-medium text-slate-500 mt-1">累計 ${fmt(row.cumShares)} 股｜均價 @${fmtPrice(row.cumAvgCost)}${realizedText}</div>
+            <div class="text-xs font-medium text-slate-500 mt-1">累計 ${fmt(row.cumShares)} 股｜均價 @${fmtPrice(row.cumAvgCost)}${realizedText}</div>
             ${lotHtml}
         </div>`;
     }).join('');

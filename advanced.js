@@ -241,10 +241,9 @@ function renderSnapshotCard() {
             <button onclick="restoreSnapshotAt(${i})" class="text-blue-600 font-black">還原</button>
         </div>`).join('')
         : '<div class="text-slate-400 font-semibold py-1">尚無快照</div>';
-    el.innerHTML = `<h2 class="font-bold text-slate-800 mb-2">本機自動備份快照</h2>
-        <p class="text-xs font-semibold text-slate-400 mb-3">每日第一次開啟自動備份一份（保留最近 7 份）、覆蓋匯入前也會留一份；手動快照不刪。只存這台裝置的瀏覽器。</p>
+    el.innerHTML = `<p class="text-xs font-semibold text-slate-400 mb-3">每日首次開啟自動備份，保留 7 份；手動快照不刪。</p>
         <div class="text-xs mb-3">${rows}</div>
-        <button onclick="createManualSnapshot()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">立即建立快照</button>`;
+        <button onclick="createManualSnapshot()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">建立快照</button>`;
 }
 
 // ---------- 進階卡片渲染 ----------
@@ -256,34 +255,34 @@ function renderAdvancedCards() {
     const scenario = computeScenario(scenarioShock);
 
     const alertsHtml = `<div class="glass-card p-4 mb-6">
-        <h2 class="text-xl font-black text-slate-900 mb-2">警示中心</h2>
+        <h2 class="mb-2">警示</h2>
         ${alerts.length ? alerts.map(a => `<div class="text-xs font-bold py-1.5 border-b border-slate-50 last:border-0 ${a.level === 'danger' ? 'text-rose-600' : a.level === 'warn' ? 'text-amber-600' : 'text-slate-600'}">${a.level === 'info' ? 'ℹ️' : '⚠️'} ${escapeHtml(a.text)}</div>`).join('') : '<div class="text-xs font-semibold text-slate-400">目前沒有需要注意的事項</div>'}
     </div>`;
 
     const scenarioHtml = scenario ? `<div class="glass-card p-4 mb-6">
-        <h2 class="text-xl font-black text-slate-900 mb-2">情境模擬 <span class="text-[10px] font-bold text-slate-400">以個股 Beta 推估</span></h2>
+        <h2 class="text-xl font-black text-slate-900 mb-2">情境模擬 <span class="text-xs font-bold text-slate-400">以個股 Beta 推估</span></h2>
         <div class="flex gap-2 mb-3">${[-5, -10, -20].map(v => `<button onclick="setScenarioShock(${v})" class="px-3 py-1.5 rounded-lg text-xs font-black border ${scenarioShock === v ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border-slate-200'}">大盤 ${v}%</button>`).join('')}</div>
         <div class="grid grid-cols-3 gap-2 text-center">
-            <div><div class="text-[10px] font-bold text-slate-400">預估影響</div><div class="text-base font-black ${scenario.impact >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'}">${scenario.impact >= 0 ? '+' : '-'}NT$${fmt(Math.abs(scenario.impact))}</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">組合變化</div><div class="text-base font-black text-slate-900">${scenario.changePct.toFixed(2)}%</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">模擬後總資產</div><div class="text-base font-black text-slate-900">NT$${fmt(scenario.newTotal)}</div></div>
+            <div><div class="text-xs font-bold text-slate-400">預估影響</div><div class="text-base font-black ${scenario.impact >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'}">${scenario.impact >= 0 ? '+' : '-'}NT$${fmt(Math.abs(scenario.impact))}</div></div>
+            <div><div class="text-xs font-bold text-slate-400">組合變化</div><div class="text-base font-black text-slate-900">${scenario.changePct.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">模擬後總資產</div><div class="text-base font-black text-slate-900">NT$${fmt(scenario.newTotal)}</div></div>
         </div>
-        <div class="text-[10px] font-semibold text-slate-400 mt-2">模擬後現金比例約 ${scenario.cashRatioAfter.toFixed(1)}%（現金不隨大盤變動）</div>
+        <div class="text-xs font-semibold text-slate-400 mt-2">模擬後現金比例約 ${scenario.cashRatioAfter.toFixed(1)}%（現金不隨大盤變動）</div>
     </div>` : '';
 
     const concHtml = conc ? `<div class="glass-card p-4 mb-6">
         <h2 class="text-xl font-black text-slate-900 mb-2">集中度健檢</h2>
         <div class="grid grid-cols-3 gap-2 text-center mb-2">
-            <div><div class="text-[10px] font-bold text-slate-400">持股檔數</div><div class="text-base font-black text-slate-900">${conc.count}</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">最大單一持股</div><div class="text-base font-black ${conc.weights[0] && conc.weights[0].weight > 30 ? 'text-rose-600' : 'text-slate-900'}">${conc.weights[0] ? conc.weights[0].weight.toFixed(1) + '%' : '—'}</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">前三大合計</div><div class="text-base font-black ${conc.top3Weight > 60 ? 'text-rose-600' : 'text-slate-900'}">${conc.top3Weight.toFixed(1)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">持股檔數</div><div class="text-base font-black text-slate-900">${conc.count}</div></div>
+            <div><div class="text-xs font-bold text-slate-400">最大單一持股</div><div class="text-base font-black ${conc.weights[0] && conc.weights[0].weight > 30 ? 'text-rose-600' : 'text-slate-900'}">${conc.weights[0] ? conc.weights[0].weight.toFixed(1) + '%' : '—'}</div></div>
+            <div><div class="text-xs font-bold text-slate-400">前三大合計</div><div class="text-base font-black ${conc.top3Weight > 60 ? 'text-rose-600' : 'text-slate-900'}">${conc.top3Weight.toFixed(1)}%</div></div>
         </div>
         ${conc.weights.slice(0, 5).map(h => `<div class="flex justify-between text-xs py-1 border-b border-slate-50 last:border-0"><span class="font-black text-slate-800">${escapeHtml(h.name)}</span><span class="font-bold text-slate-500">${h.weight.toFixed(1)}%</span></div>`).join('')}
-        ${conc.warnings.length ? `<div class="text-[10px] font-bold text-amber-600 mt-2">${conc.warnings.map(w => escapeHtml(w)).join('；')}</div>` : '<div class="text-[10px] font-semibold text-slate-400 mt-2">集中度在一般範圍內（單一 ≤30%、前三大 ≤60%、單一產業 ≤50%）</div>'}
+        ${conc.warnings.length ? `<div class="text-xs font-bold text-amber-600 mt-2">${conc.warnings.map(w => escapeHtml(w)).join('；')}</div>` : '<div class="text-xs font-semibold text-slate-400 mt-2">集中度在一般範圍內（單一 ≤30%、前三大 ≤60%、單一產業 ≤50%）</div>'}
     </div>` : '';
 
     const benchCache = typeof getBenchmarkCache === 'function' ? getBenchmarkCache() : null;
-    const freshness = `<div class="text-[10px] font-semibold text-slate-400 mb-4 px-1">資料新鮮度：0050 基準 ${benchCache && benchCache.fetchedDate ? benchCache.fetchedDate : '未抓取'}</div>`;
+    const freshness = `<div class="text-xs font-semibold text-slate-400 mb-4 px-1">資料新鮮度：0050 基準 ${benchCache && benchCache.fetchedDate ? benchCache.fetchedDate : '未抓取'}</div>`;
 
     el.innerHTML = freshness + alertsHtml + scenarioHtml + concHtml;
 }

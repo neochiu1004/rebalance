@@ -108,14 +108,14 @@ function renderReportCards() {
     const perf = computePerformanceMetrics(rows);
 
     const perfHtml = perf ? `<div class="glass-card p-4 mb-6">
-        <h2 class="text-xl font-black text-slate-900 mb-3">績效指標 <span class="text-[10px] font-bold text-slate-400">近 ${perf.tradingDays} 個交易日</span></h2>
+        <h2 class="text-xl font-black text-slate-900 mb-3">績效指標 <span class="text-xs font-bold text-slate-400">近 ${perf.tradingDays} 個交易日</span></h2>
         <div class="grid grid-cols-4 gap-2 text-center">
-            <div><div class="text-[10px] font-bold text-slate-400">期間報酬</div><div class="text-base font-black ${perf.periodReturn >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'}">${perf.periodReturn >= 0 ? '+' : ''}${perf.periodReturn.toFixed(2)}%</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">年化報酬</div><div class="text-base font-black text-slate-900">${perf.annualized >= 0 ? '+' : ''}${perf.annualized.toFixed(2)}%</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">年化波動</div><div class="text-base font-black text-slate-900">${perf.volatility.toFixed(2)}%</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">最大回撤</div><div class="text-base font-black text-rose-600">${perf.maxDrawdown.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">期間報酬</div><div class="text-base font-black ${perf.periodReturn >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'}">${perf.periodReturn >= 0 ? '+' : ''}${perf.periodReturn.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">年化報酬</div><div class="text-base font-black text-slate-900">${perf.annualized >= 0 ? '+' : ''}${perf.annualized.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">年化波動</div><div class="text-base font-black text-slate-900">${perf.volatility.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">最大回撤</div><div class="text-base font-black text-rose-600">${perf.maxDrawdown.toFixed(2)}%</div></div>
         </div>
-        <div class="text-[10px] font-semibold text-slate-400 mt-2">Sharpe（無風險利率以 0 計）：${perf.sharpe.toFixed(2)}</div>
+        <div class="text-xs font-semibold text-slate-400 mt-2">Sharpe（無風險利率以 0 計）：${perf.sharpe.toFixed(2)}</div>
     </div>` : '';
 
     // 年度報表

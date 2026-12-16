@@ -19,134 +19,92 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1"></script>
 
     <style>
-        ::-webkit-scrollbar { display: none; }
-        body { -ms-overflow-style: none; scrollbar-width: none; background: radial-gradient(circle at 50% -10%, #EEF4FF 0, #F8FAFC 38%, #F8FAFC 100%); user-select: none; -webkit-user-select: none; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; }
-        .tab-active { color: #0F172A; font-weight: 700; }
-        .tab-inactive { color: #94A3B8; font-weight: 500; }
-        input[type=range] { accent-color: #0F172A; }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.94);
-            border-radius: 20px;
-            box-shadow: 0 12px 30px -18px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.04);
-            border: 1px solid rgba(226, 232, 240, 0.9);
-        }
-        .price-badge-gray { background-color: #F8FAFC; border: 1px solid #F1F5F9; }
-        .price-badge-blue { background-color: #F0F9FF; border: 1px solid #E0F2FE; }
-        .pb-safe { padding-bottom: env(safe-area-inset-bottom); padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
-        .toggle-checkbox:checked { right: 0; border-color: #68D391; }
-        .toggle-checkbox:checked + .toggle-label { background-color: #68D391; }
-        .toggle-checkbox:checked + .toggle-label:before { transform: translateX(100%); }
-        #app-content { max-width: 36rem; }
-        [class~="text-xs"] { font-size: 0.8125rem !important; line-height: 1.2rem !important; }
-        [class~="text-[10px]"] { font-size: 0.75rem !important; line-height: 1.1rem !important; }
-        [class~="text-[11px]"] { font-size: 0.8125rem !important; line-height: 1.2rem !important; }
-        nav { box-shadow: 0 -8px 24px -18px rgba(15, 23, 42, 0.45) !important; }
-        nav span { font-size: 0.75rem !important; font-weight: 650; }
-        button, input, select { font-size: 0.9375rem; }
-        button { -webkit-tap-highlight-color: transparent; }
-        .view-section h1 { letter-spacing: -0.025em; }
-        /* Visual system: midnight ink + electric lime + cool blue surfaces. */
-        :root { --ink: #101828; --muted: #667085; --line: #E4E7EC; --lime: #B8F34A; --blue: #4F7CFF; }
-        body { color: var(--ink); background: #F4F7FB; padding-bottom: 6.75rem !important; }
-        #app-content { padding-top: 1.25rem; }
-        .view-section > h1,
-        #view-rebalance > div:first-child,
-        #view-waterlevel > div:first-child {
-            background: linear-gradient(135deg, #111827 0%, #243B68 100%) !important;
-            color: #FFFFFF !important;
-            border-radius: 24px !important;
-            box-shadow: 0 18px 36px -22px rgba(16, 24, 40, 0.65);
-            margin-left: 0 !important;
-            margin-right: 0 !important;
-            padding: 1.25rem 1.35rem !important;
-        }
-        .view-section > h1 { text-align: left !important; margin-bottom: 1.25rem !important; }
-        .view-section > h1 + * { margin-top: 0; }
-        #view-rebalance > div:first-child h1,
-        #view-waterlevel > div:first-child h1 { color: #FFFFFF !important; }
-        #view-rebalance > div:first-child p,
-        #view-waterlevel > div:first-child span,
-        #view-assets > div:first-child #last-update { color: #B7C5E3 !important; }
-        #view-assets > div:first-child {
-            background: linear-gradient(135deg, #111827 0%, #243B68 100%) !important;
-            border-radius: 24px;
-            padding: 1.25rem 1.35rem !important;
-            margin-left: 0 !important;
-            margin-right: 0 !important;
-            box-shadow: 0 18px 36px -22px rgba(16, 24, 40, 0.65);
-        }
-        #view-assets > div:first-child h1 { color: #FFFFFF !important; font-size: 1.05rem; }
-        #view-assets > div:nth-of-type(2) {
-            background: rgba(255, 255, 255, 0.88);
-            border: 1px solid rgba(228, 231, 236, 0.9);
-            border-radius: 24px;
-            padding: 1.25rem 1.35rem;
-            box-shadow: 0 16px 34px -24px rgba(16, 24, 40, 0.48);
-        }
-        #total-asset-value { font-size: clamp(3rem, 12vw, 4.25rem); line-height: 1; letter-spacing: -0.06em; }
-        .glass-card:hover { border-color: #C9D4E5; box-shadow: 0 18px 36px -22px rgba(16, 24, 40, 0.32), 0 3px 10px rgba(16, 24, 40, 0.05); }
-        .price-badge-gray, .price-badge-blue { border-radius: 16px; padding-top: 0.85rem; padding-bottom: 0.85rem; }
-        .price-badge-blue { background: linear-gradient(145deg, #EEF4FF, #F7FAFF); border-color: #D7E3FF; }
-        #view-assets h2, #view-rebalance h2, #view-trade h2, #view-settings h2 { letter-spacing: -0.025em; }
-        #view-assets .text-xl, #view-rebalance .text-xl { letter-spacing: -0.035em; }
-        input:not([type="range"]), select {
-            min-height: 2.75rem;
-            border-color: #D0D5DD;
-            background-color: #FFFFFF;
-            border-radius: 14px;
-        }
-        input:not([type="range"]):focus, select:focus { border-color: var(--blue) !important; box-shadow: 0 0 0 4px rgba(79, 124, 255, 0.14); }
-        button { transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease; }
-        button:hover { transform: translateY(-1px); }
-        nav {
-            background: #142A4A !important;
-            border: 0 !important;
-            border-radius: 0;
-            min-height: 4.9rem;
-            padding-top: 0.35rem !important;
-            box-shadow: 0 -16px 34px -24px rgba(16, 24, 40, 0.6) !important;
-        }
-        nav button { color: rgba(255,255,255,.94) !important; border-radius: 0; margin: 0; padding-top: 0.55rem !important; padding-bottom: 0.55rem !important; background: transparent !important; box-shadow: none !important; }
-        nav button.tab-active { color: #FFFFFF !important; background: #142A4A !important; max-width: 76px; min-height: 76px; border: 4px solid #FFFFFF; border-radius: 9999px; transform: translateY(-1.35rem) !important; box-shadow: 0 12px 22px -10px rgba(15, 35, 68, 0.9) !important; }
-        nav button.tab-active svg, nav button.tab-active span { color: #FFFFFF !important; }
-        nav button.tab-inactive:hover { color: #FFFFFF !important; background: transparent !important; }
-        #tab-waterlevel svg { display: none; }
-        #tab-waterlevel::before { content: '↕'; display: block; height: 1.5rem; line-height: 1.5rem; font-size: 1.65rem; font-weight: 700; }
-        .refresh-header { cursor: pointer; }
-        @media (max-width: 639px) {
-            #app-content { padding-top: 0.75rem; }
-            .view-section > h1, #view-rebalance > div:first-child, #view-waterlevel > div:first-child, #view-assets > div:first-child { border-radius: 20px !important; }
-        }
-        @media (min-width: 640px) {
-            #app-content { padding-left: 1.5rem; padding-right: 1.5rem; }
-        }
-        html.dark body { background: #0B1220 !important; }
-        html.dark .glass-card { background: rgba(30,41,59,.94) !important; border-color: #334155 !important; }
-        html.dark .text-slate-900, html.dark .text-slate-800 { color: #E2E8F0 !important; }
-        html.dark .text-slate-700, html.dark .text-slate-600, html.dark .text-slate-500 { color: #94A3B8 !important; }
-        html.dark .bg-white { background-color: #1E293B !important; }
-        html.dark .bg-slate-50, html.dark .bg-slate-100 { background-color: #16213A !important; }
-        html.dark .border-slate-100, html.dark .border-slate-200, html.dark .border-slate-50 { border-color: #334155 !important; }
-        html.dark input, html.dark select, html.dark textarea { background-color: #0F172A !important; color: #E2E8F0 !important; border-color: #334155 !important; }
-        /* Quiet surface: one clear action per view, with Linear / Notes-like density. */
-        body { background: #F7F8FA !important; }
-        .glass-card { border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
-        .glass-card:hover { box-shadow: 0 4px 14px rgba(16,24,40,.08); }
-        .view-section > h1, #view-rebalance > div:first-child, #view-waterlevel > div:first-child, #view-assets > div:first-child {
-            background: #FFFFFF !important; color: #101828 !important; border: 1px solid #EAECF0 !important;
-            box-shadow: none !important; border-radius: 14px !important;
-        }
-        #view-assets > div:first-child h1, #view-rebalance > div:first-child h1, #view-waterlevel > div:first-child h1 { color: #101828 !important; }
-        #view-assets > div:first-child #last-update, #view-rebalance > div:first-child p, #view-waterlevel > div:first-child span { color: #667085 !important; }
-        nav { background: #FFFFFF !important; border-top: 1px solid #EAECF0 !important; }
-        nav button { color: #667085 !important; }
-        nav button.tab-active { color: #101828 !important; background: #FFFFFF !important; border: 1px solid #D0D5DD; box-shadow: 0 4px 12px rgba(16,24,40,.10) !important; }
-        .primary-action { background: #101828; color: #fff; border-radius: 10px; padding: .7rem 1rem; font-weight: 700; }
-        .primary-action:hover { background: #1D2939; transform: translateY(-1px); }
-        .back-action { color: #667085; font-weight: 650; font-size: .875rem; }
-        .back-action:hover { color: #101828; transform: none; }
-        #market-bar:empty { display: none; }
-        nav button.tab-active svg, nav button.tab-active span { color: #101828 !important; }
+        /* 四簡風視覺層：純色、留白、少標籤。主色一色（墨），漲紅跌綠。 */
+        :root { --ink:#111111; --muted:#6B7280; --faint:#9CA3AF; --line:#E7E7E7; --surface:#FFFFFF; --bg:#FAFAFA; --accent:#2563EB; }
+        html.dark { --ink:#F5F5F5; --muted:#A1A1AA; --faint:#71717A; --line:#26262B; --surface:#141419; --bg:#0B0B0F; --accent:#60A5FA; }
+        ::-webkit-scrollbar { display:none; }
+        body { -ms-overflow-style:none; scrollbar-width:none; background:var(--bg); color:var(--ink);
+               user-select:none; -webkit-user-select:none; padding-bottom:6.5rem !important;
+               font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang TC","Microsoft JhengHei",sans-serif; font-size:15px; }
+        #app-content { max-width:36rem; padding-top:1.25rem; }
+        @media (max-width:639px){ #app-content{ padding-top:.75rem; } }
+        @media (min-width:640px){ #app-content{ padding-left:1.5rem; padding-right:1.5rem; } }
+
+        /* 卡片：實色 + 1px 細邊框，無陰影無漸層，圓角 16 */
+        .glass-card, .bg-white { background:var(--surface) !important; border:1px solid var(--line) !important;
+            border-radius:16px !important; box-shadow:none !important; }
+        .glass-card { padding:1.25rem; }
+        .glass-card.p-3\.5, .glass-card.p-4 { padding:1.25rem !important; }
+        .glass-card.p-5, .glass-card.p-6 { padding:1.5rem !important; }
+        .view-section .glass-card { margin-bottom:1rem; }
+        .price-badge-gray, .price-badge-blue { background:transparent !important; border:0 !important; border-radius:0; }
+
+        /* 字級三級：主數字 / 標題15 / 內文13；小字只留註腳 */
+        .view-section h1 { font-size:1.375rem !important; font-weight:700 !important; letter-spacing:-.02em; color:var(--ink) !important; }
+        .view-section h2 { font-size:.9375rem !important; font-weight:650 !important; letter-spacing:0; color:var(--ink) !important; }
+        .view-section h3 { font-size:.875rem !important; font-weight:650 !important; color:var(--ink) !important; }
+        [class~="text-xs"] { font-size:.8125rem !important; line-height:1.25rem !important; }
+        [class~="text-xs"], [class~="text-xs"] { font-size:.75rem !important; line-height:1.125rem !important; }
+        #total-asset-value { font-size:2.125rem; line-height:1.1; font-weight:750; letter-spacing:-.03em; }
+        #current-stock-waterlevel-text { font-size:2.125rem !important; font-weight:750; letter-spacing:-.03em; }
+        #water-sim-pct-text, #price-sim-pct-text { font-size:1.75rem !important; font-weight:700; }
+        #total-pnl-amount { font-size:1.5rem !important; }
+        .text-slate-900, .text-slate-800 { color:var(--ink) !important; }
+        .text-slate-700, .text-slate-600, .text-slate-500 { color:var(--muted) !important; }
+        .text-slate-400 { color:var(--faint) !important; }
+        .border-slate-100, .border-slate-200, .border-slate-50 { border-color:var(--line) !important; }
+        .bg-slate-50, .bg-slate-100, .bg-slate-100\/80 { background:transparent !important; }
+        .bg-slate-200 { background:var(--line) !important; }
+
+        /* 徽章膠囊改純文字 */
+        #cash-ratio-badge, #global-history-count, #chart-center-text {
+            background:transparent !important; color:var(--muted) !important; box-shadow:none !important;
+            padding:0 !important; font-weight:600; }
+
+        /* 按鈕：一顆實心主按鈕，其餘文字/淡底 */
+        button { -webkit-tap-highlight-color:transparent; font-size:.9375rem; }
+        .bg-slate-900 { background:var(--ink) !important; color:var(--bg) !important; box-shadow:none !important; }
+        .bg-slate-800 { background:transparent !important; color:var(--muted) !important; box-shadow:none !important; }
+        .bg-blue-600, .bg-indigo-600 { background:var(--accent) !important; box-shadow:none !important; }
+        .primary-action { background:var(--ink); color:var(--bg); border-radius:10px; padding:.55rem 1rem; font-weight:650; font-size:.875rem; }
+        .back-action { color:var(--muted); font-weight:600; font-size:.875rem; }
+        .refresh-header { cursor:pointer; }
+        input[type=range] { accent-color:var(--ink); }
+        input:not([type="range"]), select, textarea { min-height:2.75rem; border:1px solid var(--line) !important;
+            background:var(--surface) !important; color:var(--ink) !important; border-radius:10px !important; }
+        input:not([type="range"]):focus, select:focus, textarea:focus { border-color:var(--accent) !important; outline:none; box-shadow:none !important; }
+        .toggle-checkbox:checked { right:0; border-color:var(--accent); }
+        .toggle-checkbox:checked + .toggle-label { background-color:var(--accent); }
+        .toggle-checkbox:checked + .toggle-label:before { transform:translateX(100%); }
+        .pb-safe { padding-bottom:env(safe-area-inset-bottom); padding-bottom:max(env(safe-area-inset-bottom),.5rem); }
+        #market-bar:empty { display:none; }
+
+        /* sticky 頁首：純色，無毛玻璃 */
+        .sijian-header { background:var(--bg) !important; backdrop-filter:none !important; }
+        .view-section > h1 { background:transparent !important; border:0 !important; box-shadow:none !important;
+            padding:0 !important; margin:0 0 1.25rem !important; text-align:left !important; }
+
+        /* 折疊區：標題列可點，入口可見 */
+        details.sijian-fold { padding:0 !important; overflow:hidden; }
+        details.sijian-fold > summary { list-style:none; cursor:pointer; padding:1.1rem 1.25rem;
+            font-size:.9375rem; font-weight:650; color:var(--ink); display:flex; align-items:center; }
+        details.sijian-fold > summary::-webkit-details-marker { display:none; }
+        details.sijian-fold > summary::after { content:'›'; margin-left:auto; color:var(--faint);
+            font-size:1.1rem; font-weight:400; transition:transform .15s ease; }
+        details.sijian-fold[open] > summary::after { transform:rotate(90deg); }
+        details.sijian-fold > .fold-body { padding:0 1.25rem 1.25rem; }
+
+        /* 底部導覽：純色細邊框，active 只加粗變色 */
+        nav { background:var(--surface) !important; border-top:1px solid var(--line) !important;
+              box-shadow:none !important; backdrop-filter:none !important; }
+        nav span { font-size:.75rem !important; font-weight:600; }
+        nav button { color:var(--faint) !important; background:transparent !important; box-shadow:none !important;
+                     border:0 !important; transform:none !important; }
+        nav button.tab-active { color:var(--ink) !important; font-weight:700; }
+        nav button.tab-active svg, nav button.tab-active span { color:var(--ink) !important; }
+        nav button.tab-inactive { color:var(--faint) !important; }
+        #tab-waterlevel svg { display:none; }
+        #tab-waterlevel::before { content:'↕'; display:block; height:1.5rem; line-height:1.5rem; font-size:1.5rem; font-weight:600; }
     </style>
 </head>
 <body class="text-slate-900 antialiased pb-20">
@@ -221,21 +179,21 @@
             <form id="highpoint-form" onsubmit="saveHighPoint(event)" class="space-y-4">
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[10px] font-bold text-red-500 mb-1 uppercase">自訂高點</label>
+                        <label class="block text-xs font-bold text-red-500 mb-1 uppercase">自訂高點</label>
                         <input type="number" id="hp-price" step="any" required class="w-full bg-red-50/30 border border-red-200 rounded-xl py-2 px-3 font-bold text-slate-800 focus:outline-none focus:border-red-500 text-sm">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold text-red-500 mb-1 uppercase">高點日期</label>
+                        <label class="block text-xs font-bold text-red-500 mb-1 uppercase">高點日期</label>
                         <input type="date" id="hp-date" class="w-full bg-red-50/30 border border-red-200 rounded-xl py-2 px-3 font-bold text-slate-800 focus:outline-none focus:border-red-500 text-xs">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[10px] font-bold text-green-600 mb-1 uppercase">自訂低點</label>
+                        <label class="block text-xs font-bold text-green-600 mb-1 uppercase">自訂低點</label>
                         <input type="number" id="hp-low-price" step="any" class="w-full bg-green-50/30 border border-green-200 rounded-xl py-2 px-3 font-bold text-slate-800 focus:outline-none focus:border-green-500 text-sm">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold text-green-600 mb-1 uppercase">低點日期</label>
+                        <label class="block text-xs font-bold text-green-600 mb-1 uppercase">低點日期</label>
                         <input type="date" id="hp-low-date" class="w-full bg-green-50/30 border border-green-200 rounded-xl py-2 px-3 font-bold text-slate-800 focus:outline-none focus:border-green-500 text-xs">
                     </div>
                 </div>
@@ -265,17 +223,17 @@
                 <div class="flex justify-between items-center border-b border-blue-100/60 pb-1.5">
                     <span class="text-[12px] font-black text-blue-700 tracking-wider" id="fixed-info-date">請點擊或滑動圖表</span>
                     <div class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold text-blue-500 uppercase">距離高點水位</span>
+                        <span class="text-xs font-bold text-blue-500 uppercase">距離高點水位</span>
                         <span class="text-sm font-black text-blue-900" id="fixed-info-level">--</span>
                     </div>
                 </div>
                 <div class="flex justify-between items-center px-1">
-                    <div class="flex flex-col"><span class="text-[10px] font-bold text-slate-400 mb-0.5">最高</span><span class="text-[13px] font-black text-rose-600" id="fixed-info-high">--</span></div>
-                    <div class="flex flex-col"><span class="text-[10px] font-bold text-slate-400 mb-0.5">最低</span><span class="text-[13px] font-black text-green-600" id="fixed-info-low">--</span></div>
-                    <div class="flex flex-col"><span class="text-[10px] font-bold text-slate-400 mb-0.5">收盤</span><span class="text-[13px] font-black text-blue-700" id="fixed-info-close">--</span></div>
-                    <div class="flex flex-col"><span class="text-[10px] font-bold text-slate-400 mb-0.5">成交量</span><span class="text-[13px] font-black text-slate-700" id="fixed-info-volume">--</span></div>
+                    <div class="flex flex-col"><span class="text-xs font-bold text-slate-400 mb-0.5">最高</span><span class="text-[13px] font-black text-rose-600" id="fixed-info-high">--</span></div>
+                    <div class="flex flex-col"><span class="text-xs font-bold text-slate-400 mb-0.5">最低</span><span class="text-[13px] font-black text-green-600" id="fixed-info-low">--</span></div>
+                    <div class="flex flex-col"><span class="text-xs font-bold text-slate-400 mb-0.5">收盤</span><span class="text-[13px] font-black text-blue-700" id="fixed-info-close">--</span></div>
+                    <div class="flex flex-col"><span class="text-xs font-bold text-slate-400 mb-0.5">成交量</span><span class="text-[13px] font-black text-slate-700" id="fixed-info-volume">--</span></div>
                 </div>
-                <div id="fixed-info-transaction" class="hidden bg-white rounded-lg border border-blue-100 p-2 mt-0.5 text-[11px] font-bold space-y-1 shadow-sm">
+                <div id="fixed-info-transaction" class="hidden bg-white rounded-lg border border-blue-100 p-2 mt-0.5 text-xs font-bold space-y-1 shadow-sm">
                     <!-- 交易資訊注入區 -->
                 </div>
             </div>
@@ -283,14 +241,14 @@
             <!-- 走勢圖獨立拖曳選擇與局部縮放列 (移至資訊列下方固定位置) -->
             <div class="bg-slate-50 p-2 rounded-xl border border-slate-200 mb-3 space-y-1.5">
                 <div class="flex items-center gap-1.5">
-                    <span class="text-[10px] font-bold text-slate-500 shrink-0">👆 點選或拖曳</span>
+                    <span class="text-xs font-bold text-slate-500 shrink-0">👆 點選或拖曳</span>
                     <button type="button" onclick="event.preventDefault(); stepTrendScrubber(-1);" class="w-6 h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 font-bold active:scale-95 shadow-sm shrink-0 select-none" title="上一個交易日">◀</button>
                     <input type="range" id="trend-scrubber" min="0" max="0" value="0" step="1" oninput="onTrendScrubberInput(this.value)" class="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
                     <button type="button" onclick="event.preventDefault(); stepTrendScrubber(1);" class="w-6 h-6 flex items-center justify-center bg-white border border-slate-200 rounded text-slate-600 font-bold active:scale-95 shadow-sm shrink-0 select-none" title="下一個交易日">▶</button>
-                    <span id="trend-scrubber-date" class="text-[10px] font-mono font-bold text-blue-700 shrink-0 w-[65px] text-right inline-block">--</span>
+                    <span id="trend-scrubber-date" class="text-xs font-mono font-bold text-blue-700 shrink-0 w-[65px] text-right inline-block">--</span>
                 </div>
-                <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 text-[10px]">
-                    <span class="font-bold text-slate-400">🔍 局部放大視窗</span>
+                <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 text-xs">
+                    <span class="font-bold text-slate-400">放大</span>
                     <div class="flex items-center gap-1">
                         <button type="button" onclick="zoomWindowTrend(0.5)" class="px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700 font-bold active:scale-95">2x</button>
                         <button type="button" onclick="zoomWindowTrend(0.25)" class="px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700 font-bold active:scale-95">4x</button>
@@ -303,22 +261,22 @@
 
             <div class="flex items-center justify-between mb-1">
                 <div class="flex items-center gap-2">
-                    <span class="text-[11px] font-bold text-slate-500">股價走勢</span>
+                    <span class="text-xs font-bold text-slate-500">股價走勢</span>
                     
                     <!-- 新增：Y軸垂直縮放控制項 -->
                     <div class="flex items-center bg-slate-100 rounded-lg p-0.5 text-xs">
-                        <span class="px-1 text-slate-400 text-[10px]">垂直</span>
+                        <span class="px-1 text-slate-400 text-xs">垂直</span>
                         <button type="button" onclick="adjustTrendYZoom(-0.2)" class="w-5 h-5 flex items-center justify-center rounded bg-white text-slate-700 font-bold shadow-sm active:scale-95">-</button>
-                        <span id="trend-zoom-val" class="px-1.5 font-mono text-[10px]">100%</span>
+                        <span id="trend-zoom-val" class="px-1.5 font-mono text-xs">100%</span>
                         <button type="button" onclick="adjustTrendYZoom(0.2)" class="w-5 h-5 flex items-center justify-center rounded bg-white text-slate-700 font-bold shadow-sm active:scale-95">+</button>
-                        <button type="button" onclick="resetTrendYZoom()" class="px-1 text-[10px] text-blue-600 hover:underline">重設</button>
+                        <button type="button" onclick="resetTrendYZoom()" class="px-1 text-xs text-blue-600 hover:underline">重設</button>
                     </div>
                 </div>
 
                 <div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-                    <button type="button" onclick="selectLatestTrendPoint()" class="rounded-lg px-2 py-1 text-[10px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 shadow-sm active:scale-95" title="立即定位至今日最新數據">📍 最新</button>
-                    <button type="button" data-trend-mode="line" onclick="setTrendChartMode('line')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold bg-white text-slate-900 shadow-sm">線圖</button>
-                    <button type="button" data-trend-mode="candlestick" onclick="setTrendChartMode('candlestick')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold text-slate-500">K線</button>
+                    <button type="button" onclick="selectLatestTrendPoint()" class="rounded-lg px-2 py-1 text-xs font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 shadow-sm active:scale-95" title="立即定位至今日最新數據">📍 最新</button>
+                    <button type="button" data-trend-mode="line" onclick="setTrendChartMode('line')" class="rounded-lg px-2.5 py-1 text-xs font-bold bg-white text-slate-900 shadow-sm">線圖</button>
+                    <button type="button" data-trend-mode="candlestick" onclick="setTrendChartMode('candlestick')" class="rounded-lg px-2.5 py-1 text-xs font-bold text-slate-500">K線</button>
                 </div>
             </div>
 
@@ -331,23 +289,23 @@
             
             <div class="flex items-center justify-between mb-1">
                 <div class="flex items-center gap-2">
-                    <span class="text-[11px] font-bold text-slate-500">市場水位（距期間高點）</span>
-                    <span id="trend-water-summary" class="text-[11px] font-black"></span>
+                    <span class="text-xs font-bold text-slate-500">市場水位（距期間高點）</span>
+                    <span id="trend-water-summary" class="text-xs font-black"></span>
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <span class="text-[10px] text-slate-500 mr-1">Zoom</span>
-                    <button type="button" onclick="resetChartZoom()" class="rounded-lg px-2 py-1 text-[10px] font-black bg-blue-100 text-blue-700 active:scale-95">重設</button>
-                    <button type="button" data-trend-range="1M" onclick="setTrendRange('1M')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold bg-slate-100 text-slate-700">1M</button>
-                    <button type="button" data-trend-range="3M" onclick="setTrendRange('3M')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold bg-slate-100 text-slate-700">3M</button>
-                    <button type="button" data-trend-range="6M" onclick="setTrendRange('6M')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold bg-slate-100 text-slate-700">6M</button>
-                    <button type="button" data-trend-range="1Y" onclick="setTrendRange('1Y')" class="rounded-lg px-2.5 py-1 text-[10px] font-bold bg-slate-300 text-slate-900">1Y</button>
+                    <span class="text-xs text-slate-500 mr-1">Zoom</span>
+                    <button type="button" onclick="resetChartZoom()" class="rounded-lg px-2 py-1 text-xs font-black bg-blue-100 text-blue-700 active:scale-95">重設</button>
+                    <button type="button" data-trend-range="1M" onclick="setTrendRange('1M')" class="rounded-lg px-2.5 py-1 text-xs font-bold bg-slate-100 text-slate-700">1M</button>
+                    <button type="button" data-trend-range="3M" onclick="setTrendRange('3M')" class="rounded-lg px-2.5 py-1 text-xs font-bold bg-slate-100 text-slate-700">3M</button>
+                    <button type="button" data-trend-range="6M" onclick="setTrendRange('6M')" class="rounded-lg px-2.5 py-1 text-xs font-bold bg-slate-100 text-slate-700">6M</button>
+                    <button type="button" data-trend-range="1Y" onclick="setTrendRange('1Y')" class="rounded-lg px-2.5 py-1 text-xs font-bold bg-slate-300 text-slate-900">1Y</button>
                 </div>
             </div>
-            <div class="flex justify-end text-[10px] text-slate-500 mb-1" id="trend-date-range"></div>
+            <div class="flex justify-end text-xs text-slate-500 mb-1" id="trend-date-range"></div>
             <div class="relative w-full h-52 sm:h-60">
                 <canvas id="waterLevelTrendChart"></canvas>
             </div>
-            <div class="flex justify-center gap-4 text-[10px] text-slate-500 mt-2">
+            <div class="flex justify-center gap-4 text-xs text-slate-500 mt-2">
                 <span><i class="inline-block w-5 h-3 rounded-sm bg-emerald-100 align-middle mr-1"></i>正常區間（-10% 以內）</span>
                 <span><i class="inline-block w-5 h-3 rounded-sm bg-amber-100 align-middle mr-1"></i>觀察區間（-10%～-20%）</span>
                 <span><i class="inline-block w-5 h-3 rounded-sm bg-rose-100 align-middle mr-1"></i>股災區間（-20% 以上）</span>
@@ -424,24 +382,24 @@
             </div>
 
             <div class="bg-white px-6 pt-2 pb-5 border-b border-slate-100 shrink-0">
-                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">個股總市值 (TWD)</div>
+                <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">個股總市值 (TWD)</div>
                 <div class="text-3xl font-black text-slate-900 tracking-tight mb-3" id="detail-market-val">NT$ 0</div>
                 
                 <div class="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400">目前總報酬</div>
+                        <div class="text-xs font-bold text-slate-400">目前總報酬</div>
                         <div class="text-sm font-black text-[#22C55E]" id="detail-pnl">NT$ 0 (0%)</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400">持有股數</div>
+                        <div class="text-xs font-bold text-slate-400">持有股數</div>
                         <div class="text-sm font-black text-slate-800" id="detail-shares">0 股</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400">含交易成本均價</div>
+                        <div class="text-xs font-bold text-slate-400">含交易成本均價</div>
                         <div class="text-sm font-black text-blue-600" id="detail-cost-price">@0</div>
                     </div>
                 </div>
-                <div class="text-[11px] font-bold text-slate-500 mt-2" id="detail-pnl-breakdown"></div>
+                <div class="text-xs font-bold text-slate-500 mt-2" id="detail-pnl-breakdown"></div>
             </div>
 
             <div class="bg-white px-6 flex border-b border-slate-200 shrink-0">
@@ -506,16 +464,16 @@
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">成交日期</label>
+                        <label class="block text-xs font-bold text-slate-400 mb-1 uppercase">成交日期</label>
                         <input type="date" id="trans-date" required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 font-semibold text-xs text-slate-800 focus:outline-none focus:border-blue-500">
                     </div>
                     <div>
-                        <label id="trans-price-label" class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">成交單價</label>
+                        <label id="trans-price-label" class="block text-xs font-bold text-slate-400 mb-1 uppercase">成交單價</label>
                         <input type="number" id="trans-price" step="any" min="0" required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 font-bold text-sm text-slate-800 focus:outline-none focus:border-blue-500">
                     </div>
                 </div>
                 <div>
-                    <label id="trans-shares-label" class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">成交股數 <span class="text-slate-400 font-normal">(自動計算28折手續費)</span></label>
+                    <label id="trans-shares-label" class="block text-xs font-bold text-slate-400 mb-1 uppercase">成交股數 <span class="text-slate-400 font-normal">(自動計算28折手續費)</span></label>
                     <input type="number" id="trans-shares" step="1" min="1" required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-bold text-sm text-slate-800 focus:outline-none focus:border-blue-500">
                 </div>
                 
@@ -536,9 +494,9 @@
         </div>
 
         <section id="view-assets" class="view-section transition-opacity duration-300">
-            <div data-refresh-header class="refresh-header flex justify-between items-start mb-6 sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
+            <div data-refresh-header class="refresh-header flex justify-between items-start mb-6 sticky top-0 z-30 sijian-header py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
                 <div>
-                    <h1 class="text-lg font-bold text-slate-800 mb-1">資產總覽</h1>
+                    <h1 class="mb-1">資產</h1>
                     <div class="flex items-center gap-2 text-slate-500">
                         <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
                         <span class="text-xs font-medium" id="last-update">即時資料</span>
@@ -551,21 +509,21 @@
             <div id="taiex-highs-card" class="glass-card p-3.5 mb-5 hidden">
                 <button type="button" class="w-full flex items-center gap-2 text-left" onclick="toggleTaiexHighs()">
                     <span class="text-xs font-black text-slate-800">大盤高點</span>
-                    <span class="text-[10px] font-bold text-slate-400" id="taiex-highs-summary"></span>
+                    <span class="text-xs font-bold text-slate-400" id="taiex-highs-summary"></span>
                     <span class="ml-auto text-slate-400 text-xs" id="taiex-highs-chevron">▸</span>
                 </button>
                 <div id="taiex-highs-body" class="hidden">
-                    <div class="text-[11px] font-bold text-slate-500 mt-3" id="taiex-highs-values"></div>
+                    <div class="text-xs font-bold text-slate-500 mt-3" id="taiex-highs-values"></div>
                     <div class="relative h-52 mt-2 cursor-pointer" id="taiex-highs-chart-wrap" onclick="openTaiexHighsZoom()" title="點擊放大"><canvas id="taiex-highs-chart"></canvas></div>
-                    <div class="text-[11px] font-bold text-slate-600 mt-2" id="taiex-highs-readout"></div>
-                    <div class="text-[11px] font-bold text-amber-600 mt-2 hidden" id="taiex-highs-note"></div>
+                    <div class="text-xs font-bold text-slate-600 mt-2" id="taiex-highs-readout"></div>
+                    <div class="text-xs font-bold text-amber-600 mt-2 hidden" id="taiex-highs-note"></div>
                 </div>
             </div>
             <div class="mb-8">
                 <div class="text-5xl font-black text-slate-900 tracking-tight" id="total-asset-value">0</div>
-                <div class="text-sm font-semibold text-slate-500 mt-2">目前總值</div>
+                <div class="text-sm font-semibold text-slate-500 mt-1">總資產 · 水位 <span id="asset-water-pct" class="text-slate-900 font-bold">—</span></div>
                 <div id="total-pnl-summary" class="hidden glass-card mt-4 p-4 flex flex-col gap-1">
-                    <div class="text-xs font-bold text-slate-500">目前總盈虧</div>
+                    <div class="text-xs font-bold text-slate-500">總盈虧</div>
                     <div class="text-3xl font-black text-green-500 tracking-tight" id="total-pnl-amount">NT$ 0</div>
                     <div class="text-sm font-bold text-green-500" id="total-pnl-percent">0.00%</div>
                     <div class="text-xs font-bold text-slate-500" id="total-pnl-breakdown"></div>
@@ -575,14 +533,14 @@
             <div class="relative w-56 h-56 mx-auto mb-6 transition-transform hover:scale-105 active:scale-95 cursor-pointer z-10" onclick="manualRefreshFromChart()" title="點擊更新報價">
                 <canvas id="assetChart"></canvas>
                 <div class="absolute inset-0 flex items-center justify-center pointer-events-none flex-col">
-                    <span class="text-sm font-bold bg-slate-900 text-white px-3 py-1.5 rounded-lg shadow-sm tracking-wide transition-colors" id="chart-center-text">現金 0%</span>
+                    <span class="text-sm font-bold" id="chart-center-text">現金 0%</span>
                 </div>
             </div>
 
             <div class="mb-10">
                 <div class="flex justify-between items-end mb-3 px-1">
                     <div class="flex items-center gap-2">
-                        <h2 class="text-xl font-black text-slate-900">交割戶現金</h2>
+                        <h2>現金</h2>
                         <button onclick="openCashEditModal()" class="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-1.5 rounded-full transition-colors" title="快速編輯現金">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                         </button>
@@ -595,8 +553,7 @@
                             <svg class="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0-2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         </div>
                         <div>
-                            <div class="font-bold text-slate-900">活期存款與可用餘額</div>
-                            <div class="text-xs font-semibold text-slate-500 mt-0.5">點擊修改餘額</div>
+                            <div class="font-bold text-slate-900">交割戶</div>
                         </div>
                     </div>
                     <span class="bg-slate-800 text-white px-2.5 py-1 rounded-md text-xs font-bold shadow-sm" id="cash-ratio-badge">0%</span>
@@ -607,8 +564,8 @@
                 <div>
                     <div class="flex justify-between items-end mb-3 px-1">
                         <div class="flex items-center gap-3">
-                            <h2 class="text-xl font-black text-slate-900">股票配置明細</h2>
-                            <span class="text-[11px] font-semibold text-slate-500 bg-slate-100/80 px-2.5 py-1 rounded-md border border-slate-200/50">
+                            <h2>持股</h2>
+                            <span class="text-xs font-semibold text-slate-500">
                                 組合 Beta: <span id="portfolio-beta" class="font-bold text-slate-700">1.00</span> <span class="text-slate-400 mx-0.5">→</span> <span id="target-portfolio-beta" class="font-bold text-slate-700">1.00</span>
                             </span>
                         </div>
@@ -622,13 +579,13 @@
                     <div id="daily-pnl-section" class="glass-card p-4 mb-6 hidden">
                         <div class="flex justify-between items-start mb-3">
                             <div>
-                                <h2 class="text-xl font-black text-slate-900">盈虧趨勢</h2>
-                                <p id="daily-pnl-source" class="text-[10px] font-semibold text-slate-400 mt-1"></p>
+                                <h2>盈虧趨勢</h2>
+                                <p id="daily-pnl-source" class="text-xs font-semibold text-slate-400 mt-1"></p>
                             <div class="flex gap-1 mt-2">
-                                <button type="button" data-days="30" onclick="setDailyPnlRange(30)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] text-slate-700 font-bold">30日</button>
-                                <button type="button" data-days="60" onclick="setDailyPnlRange(60)" class="daily-range-btn px-2 py-0.5 bg-slate-900 border border-slate-200 rounded text-[10px] text-white font-bold">60日</button>
-                                <button type="button" data-days="180" onclick="setDailyPnlRange(180)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] text-slate-700 font-bold">180日</button>
-                                <button type="button" data-days="0" onclick="setDailyPnlRange(0)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-[10px] text-slate-700 font-bold">全部</button>
+                                <button type="button" data-days="30" onclick="setDailyPnlRange(30)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-xs text-slate-700 font-bold">30日</button>
+                                <button type="button" data-days="60" onclick="setDailyPnlRange(60)" class="daily-range-btn px-2 py-0.5 bg-slate-900 border border-slate-200 rounded text-xs text-white font-bold">60日</button>
+                                <button type="button" data-days="180" onclick="setDailyPnlRange(180)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-xs text-slate-700 font-bold">180日</button>
+                                <button type="button" data-days="0" onclick="setDailyPnlRange(0)" class="daily-range-btn px-2 py-0.5 bg-white border border-slate-200 rounded text-xs text-slate-700 font-bold">全部</button>
                             </div>
                             </div>
                             <div id="daily-pnl-summary" class="flex gap-5"></div>
@@ -637,11 +594,11 @@
                         <!-- 獨立拖曳選擇區與局部放大視窗 -->
                         <div class="mt-3 pt-2 border-t border-slate-100 space-y-1.5">
                             <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-bold text-slate-400 shrink-0">👆 拖曳選日</span>
+                                <span class="text-xs font-bold text-slate-400 shrink-0">選日</span>
                                 <input type="range" id="daily-pnl-scrubber" min="0" max="0" value="0" class="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900">
-                                <span id="daily-pnl-scrubber-date" class="text-[10px] font-mono font-bold text-slate-600 shrink-0 min-w-[50px] text-right">--</span>
+                                <span id="daily-pnl-scrubber-date" class="text-xs font-mono font-bold text-slate-600 shrink-0 min-w-[50px] text-right">--</span>
                             </div>
-                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px]">
+                            <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
                                 <span class="font-bold text-slate-400">🔍 局部放大視窗</span>
                                 <div class="flex items-center gap-1">
                                     <button type="button" onclick="zoomWindowDailyPnl(0.5)" class="px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700 font-bold active:scale-95">2x</button>
@@ -655,20 +612,19 @@
 
                     <div class="flex justify-between items-end mb-3 px-1">
                         <div>
-                            <h2 class="text-xl font-black text-slate-900">每日績效統計</h2>
-                            <p class="text-[10px] font-semibold text-slate-400 mt-1">依歷史收盤價與交易紀錄估算，區間同上方盈虧趨勢設定</p>
+                            <h2>每日績效</h2>
                         </div>
                     </div>
                     <div id="daily-performance-container"></div>
                     <div id="benchmark-card" class="glass-card p-4 mb-6 hidden">
                         <div class="flex justify-between items-start mb-3">
-                            <div><h2 class="text-xl font-black text-slate-900">組合 vs 大盤</h2><p class="text-[10px] font-semibold text-slate-400 mt-1">近 60 個交易日累計報酬對照（基準：0050）</p></div>
+                            <div><h2>組合 vs 大盤</h2></div>
                             <div id="benchmark-stats" class="flex gap-5"></div>
                         </div>
                         <div class="relative h-44"><canvas id="benchmark-chart"></canvas></div>
                     </div>
                     <div id="industry-card" class="glass-card p-4 mb-6 hidden">
-                        <h2 class="text-xl font-black text-slate-900 mb-2">產業配置</h2>
+                        <h2 class="mb-2">產業配置</h2>
                         <div id="industry-body"></div>
                     </div>
                     <div id="feature-cards"></div>
@@ -678,7 +634,7 @@
         </section>
 
         <section id="view-trade" class="view-section hidden transition-opacity duration-300">
-            <div class="flex items-center justify-between mb-6 sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
+            <div class="flex items-center justify-between mb-6 sticky top-0 z-30 sijian-header py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
                 <span class="w-16"></span>
                 <h1 data-refresh-header class="refresh-header text-2xl font-black text-slate-900">記錄交易</h1>
                 <span class="w-16"></span>
@@ -688,8 +644,8 @@
 
             <div class="glass-card p-5 mb-8">
                 <div class="flex justify-between items-center mb-4">
-                    <h2 class="font-black text-base text-slate-900">全域交易歷史紀錄</h2>
-                    <span id="global-history-count" class="text-xs font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">0 筆記錄</span>
+                    <h2>交易紀錄</h2>
+                    <span id="global-history-count" class="text-xs font-bold text-slate-400">0 筆記錄</span>
                 </div>
                 <div id="global-trade-history" class="space-y-3"></div>
             </div>
@@ -697,9 +653,8 @@
 
         <!-- 重構: 再平衡試算 View (精準對齊極簡 UI 畫面) -->
         <section id="view-rebalance" class="view-section hidden transition-opacity duration-300">
-            <div data-refresh-header class="refresh-header mb-6 sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
-                <h1 class="text-2xl font-black text-slate-900 mb-1">再平衡試算</h1>
-                <p class="text-xs text-slate-400 font-semibold tracking-wide">僅計算目標權重變大於 0 的持股，現金視為債券部位</p>
+            <div data-refresh-header class="refresh-header mb-6 sticky top-0 z-30 sijian-header py-3 -mx-4 px-4 sm:-mx-6 sm:px-6">
+                <h1>再平衡</h1>
             </div>
 
             <div id="rebalance-alerts"></div>
@@ -707,7 +662,7 @@
             <div class="glass-card p-6 mb-4 relative overflow-hidden">
                 <div class="flex justify-between items-start mb-4">
                     <div>
-                        <div class="text-xs font-bold text-slate-400 mb-1">目前股票水位</div>
+                        <div class="text-xs font-bold text-slate-400 mb-1">股票水位</div>
                         <div class="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight" id="current-stock-waterlevel-text">0.0%</div>
                     </div>
                     <div class="text-right">
@@ -720,14 +675,14 @@
                 <div class="mt-1">
                     <div class="mb-4">
                         <div class="flex justify-between items-center mb-2">
-                            <span class="text-xs font-bold text-slate-700 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#84CC16]"></span>目標股票水位（操作池總額）</span>
+                            <span class="text-xs font-bold text-slate-700 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#84CC16]"></span>目標水位</span>
                             <div class="bg-slate-900 text-white rounded-lg px-2.5 py-0.5 font-black text-base w-14 text-center"><span id="target-stock-text">50</span>%</div>
                         </div>
                         <input type="range" id="target-stock-slider" min="0" max="100" value="50" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer">
                     </div>
                     <div>
                         <div class="flex justify-between items-center mb-2">
-                            <span class="text-xs font-bold text-slate-500 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#0F172A]"></span>現金保留部位</span>
+                            <span class="text-xs font-bold text-slate-500 flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#0F172A]"></span>現金</span>
                             <div class="bg-slate-100 text-slate-600 rounded-lg px-2.5 py-0.5 font-black text-base border w-14 text-center"><span id="target-cash-text">50</span>%</div>
                         </div>
                         <input type="range" id="target-cash-slider" min="0" max="100" value="50" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer opacity-40 pointer-events-none">
@@ -738,7 +693,7 @@
                 <!-- 卡片內部：微調容許偏差滑塊 -->
                 <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                     <span class="text-xs font-bold text-slate-500 flex items-center gap-1">
-                        <span>⚙️ 容許偏差調整</span>
+                        <span>容許偏差</span>
                         <span class="text-slate-700 font-black ml-1">±<span id="deviation-slider-val-text">3</span>%</span>
                     </span>
                     <input type="range" id="deviation-slider" min="1" max="20" step="1" value="3" class="w-32 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900">
@@ -751,41 +706,40 @@
                 <div class="flex justify-between items-end mb-3 px-1">
                     <span class="text-sm font-black text-slate-800 uppercase">股票內部權重</span>
                     <div class="flex gap-2">
-                        <button onclick="loadCurrentStockRatios()" class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-100">📊 按現有比例</button>
-                        <button onclick="resetAllAutoBalance()" class="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-100">⚡ 自動均分</button>
+                        <button onclick="loadCurrentStockRatios()" class="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-100">按現有比例</button>
+                        <button onclick="resetAllAutoBalance()" class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-100">自動均分</button>
                     </div>
                 </div>
                 <div class="glass-card overflow-hidden" id="target-stock-weights-container"></div>
             </div>
 
             <!-- 1.5 水位模擬卡（純試算：股價漲跌推算，不影響任何資料） -->
-            <div class="glass-card p-6 mb-4 relative overflow-hidden" id="water-sim-card">
+            <details class="glass-card sijian-fold mb-4" id="water-sim-card"><summary>水位模擬</summary><div class="fold-body">
                 <div class="flex justify-between items-start mb-4">
                     <div>
-                        <div class="text-xs font-bold text-slate-400 mb-1">水位模擬</div>
+                        <div class="text-xs font-bold text-slate-400 mb-1">目標水位試算</div>
                         <div class="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight" id="water-sim-pct-text">0.0%</div>
                     </div>
                     <div class="text-right">
-                        <div class="text-[10px] font-bold text-slate-400">假設股價漲跌、現金不變</div>
-                        <div class="text-[10px] font-bold text-slate-400 mt-0.5">純試算，不影響任何資料</div>
+                        
                     </div>
                 </div>
                 <input type="range" id="water-sim-slider" min="0" max="90" step="0.5" value="0" oninput="setWaterSimPct(this.value)" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900">
                 <div class="grid grid-cols-3 gap-3 mt-4 text-center">
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400 mb-0.5">該水位總資產</div>
+                        <div class="text-xs font-bold text-slate-400 mb-0.5">該水位總資產</div>
                         <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="water-sim-total">—</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400 mb-0.5">該水位股票市值</div>
+                        <div class="text-xs font-bold text-slate-400 mb-0.5">該水位股票市值</div>
                         <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="water-sim-stock">—</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold text-slate-400 mb-0.5">現有股票還要漲／跌</div>
+                        <div class="text-xs font-bold text-slate-400 mb-0.5">現有股票還要漲／跌</div>
                         <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="water-sim-change">—</div>
                     </div>
                 </div>
-                <div class="text-[11px] font-bold text-amber-600 mt-3 hidden" id="water-sim-note"></div>
+                <div class="text-xs font-bold text-amber-600 mt-3 hidden" id="water-sim-note"></div>
 
                 <!-- 現價漲跌模擬（同一張卡第二段：現價漲跌幅 → 水位與總資產） -->
                 <div class="border-t border-slate-200 mt-5 pt-5">
@@ -795,28 +749,27 @@
                             <div class="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight" id="price-sim-pct-text">0.0%</div>
                         </div>
                         <div class="text-right">
-                            <div class="text-[10px] font-bold text-slate-400">假設所有持股同幅漲跌、現金不變</div>
-                            <div class="text-[10px] font-bold text-slate-400 mt-0.5">純試算，不影響任何資料</div>
+                            
                         </div>
                     </div>
                     <input type="range" id="price-sim-slider" min="-30" max="30" step="0.5" value="0" oninput="setPriceSimPct(this.value)" class="w-full h-2.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900">
                     <div class="grid grid-cols-3 gap-3 mt-4 text-center">
                         <div>
-                            <div class="text-[10px] font-bold text-slate-400 mb-0.5">模擬後水位</div>
+                            <div class="text-xs font-bold text-slate-400 mb-0.5">模擬後水位</div>
                             <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="price-sim-level">—</div>
                         </div>
                         <div>
-                            <div class="text-[10px] font-bold text-slate-400 mb-0.5">模擬後總資產</div>
+                            <div class="text-xs font-bold text-slate-400 mb-0.5">模擬後總資產</div>
                             <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="price-sim-total">—</div>
                         </div>
                         <div>
-                            <div class="text-[10px] font-bold text-slate-400 mb-0.5">總資產變化</div>
+                            <div class="text-xs font-bold text-slate-400 mb-0.5">總資產變化</div>
                             <div class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight" id="price-sim-change">—</div>
                         </div>
                     </div>
-                    <div class="text-[11px] font-bold text-amber-600 mt-3 hidden" id="price-sim-note"></div>
+                    <div class="text-xs font-bold text-amber-600 mt-3 hidden" id="price-sim-note"></div>
                 </div>
-            </div>
+            </div></details>
 
             <!-- 2. 目標雙欄位卡片 (目標股票市值 / 目標現金部位) -->
             <div class="grid grid-cols-2 gap-3 mb-4">
@@ -843,18 +796,16 @@
                 </div>
             </div>
 
-            <div class="glass-card p-4 mb-6">
-                <div class="text-xs font-bold text-slate-400 mb-3">資金估算</div>
+            <details class="glass-card sijian-fold mb-6"><summary>資金估算</summary><div class="fold-body">
                 <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
                     <input id="cash-flow-first" type="checkbox" class="w-4 h-4 accent-slate-900">
                     先用預計賣出所得補買進
                 </label>
-                <p class="text-[10px] text-slate-400 mt-2">只影響再平衡建議中的可用資金估算，不會自動下單。</p>
-            </div>
+                </div></details>
 
             <!-- 4. 建議動作區塊 -->
             <div class="mb-8">
-                <h2 class="text-lg font-black text-slate-900 mb-3 px-1">建議動作</h2>
+                <h2 class="mb-3 px-1">建議動作</h2>
                 <div id="action-list" class="space-y-4"></div>
             </div>
         </section>
@@ -869,20 +820,20 @@
         </div>
 
         <section id="view-waterlevel" class="view-section hidden transition-opacity duration-300">
-            <div data-refresh-header class="refresh-header sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 mb-6 flex justify-between items-center">
-                <h1 class="text-2xl font-black text-slate-900 m-0">市場水位與黃金標尺</h1>
+            <div data-refresh-header class="refresh-header sticky top-0 z-30 sijian-header py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 mb-6 flex justify-between items-center">
+                <h1 class="m-0">市場水位</h1>
             </div>
             <div id="waterlevel-list" class="space-y-4"></div>
         </section>
 
         <!-- 新增：獨立自選追蹤頁面 (不計入再平衡) -->
         <section id="view-watch" class="view-section hidden transition-opacity duration-300">
-            <div data-refresh-header class="refresh-header sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 mb-6 flex justify-between items-center">
+            <div data-refresh-header class="refresh-header sticky top-0 z-30 sijian-header py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 mb-6 flex justify-between items-center">
                 <div>
-                    <h1 class="text-2xl font-black text-slate-900 m-0">自選追蹤標的</h1>
+                    <h1 class="m-0">追蹤</h1>
                     <div class="flex items-center gap-2 mt-0.5">
-                        <p class="text-xs text-slate-400 font-semibold">關注行情與成交量，不納入資產總額與再平衡</p>
-                        <span id="watch-last-update" class="text-[10px] text-slate-400 font-mono"></span>
+                        
+                        <span id="watch-last-update" class="text-xs text-slate-400 font-mono"></span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
@@ -890,7 +841,7 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                     </button>
                     <button onclick="addWatchStock()" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all active:scale-95">
-                        ＋ 新增追蹤
+                        新增
                     </button>
                 </div>
             </div>
@@ -898,88 +849,75 @@
             <div class="glass-card p-4 mb-4">
                 <div class="flex items-center gap-2">
                     <span class="text-base">🔍</span>
-                    <input id="stock-search-input" type="text" placeholder="查詢股票：輸入代號或名稱（例：2330、台積電、台灣50）" onfocus="initStockSearch()" oninput="onStockSearchInput(event)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none">
+                    <input id="stock-search-input" type="text" placeholder="搜尋代號或名稱" onfocus="initStockSearch()" oninput="onStockSearchInput(event)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none">
                 </div>
-                <p id="stock-search-hint" class="text-[11px] text-slate-400 font-semibold mt-2">輸入關鍵字，從全台股清單（上市＋上櫃，含 ETF）查詢，點結果直接加入追蹤</p>
+                <p id="stock-search-hint" class="hidden"></p>
                 <div id="stock-search-results" class="divide-y divide-slate-100"></div>
             </div>
             <div id="watch-stock-list" class="space-y-3 mb-8"></div>
         </section>
 
         <section id="view-settings" class="view-section hidden transition-opacity duration-300">
-            <h1 data-settings-header class="refresh-header text-2xl font-black mb-6 text-center text-slate-900 sticky top-0 z-30 bg-[#F8FAFC]/95 backdrop-blur-md py-3 -mx-4 sm:-mx-6">資料管理與設定</h1>
+            <h1 data-settings-header class="refresh-header text-2xl font-black mb-6 text-center text-slate-900 sticky top-0 z-30 sijian-header py-3 -mx-4 sm:-mx-6">設定</h1>
             
-            <div class="glass-card p-5 mb-6 border-l-4 border-l-blue-500">
-                <h2 class="font-bold text-slate-800 mb-2">資料備份與還原 (JSON)</h2>
+            <details class="glass-card sijian-fold mb-4"><summary>備份與還原</summary><div class="fold-body">
                 <div class="grid grid-cols-3 gap-3">
-                    <button onclick="exportBackup()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">匯出備份</button>
-                    <button onclick="exportBackup(true)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">完整備份（含歷史）</button>
+                    <button onclick="exportBackup()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">匯出</button>
+                    <button onclick="exportBackup(true)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">完整備份</button>
                     <div class="relative overflow-hidden w-full">
-                        <button class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl text-sm">匯入還原</button>
+                        <button class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl text-sm">匯入</button>
                         <input type="file" id="json-upload" accept=".json" onchange="importBackup(event)" class="absolute top-0 left-0 w-full h-full opacity-0 cursor-pointer">
                     </div>
                 </div>
-                <p class="text-xs font-semibold text-slate-400 mt-2">一般備份不含歷史價格（還原後自動重抓，檔案小很多）；完整備份含歷史，適合離線保存。</p>
-            </div>
+                <p class="text-xs font-semibold text-slate-400 mt-2">一般備份不含歷史價格，還原後自動重抓。</p></div></details>
 
-            <div class="glass-card p-5 mb-8 border-t-4 border-t-amber-500">
-                <h2 class="font-bold text-slate-800 mb-2">FinMind Token</h2>
+            <details class="glass-card sijian-fold mb-4"><summary>FinMind Token</summary><div class="fold-body">
                 <div class="flex gap-2">
-                    <input type="password" id="finmind-token-input" placeholder="貼上您的 FinMind Token" class="flex-1 bg-slate-50 border rounded-xl py-2.5 px-3 text-sm">
+                    <input type="password" id="finmind-token-input" placeholder="FinMind Token" class="flex-1 bg-slate-50 border rounded-xl py-2.5 px-3 text-sm">
                     <button onclick="saveFinmindToken()" class="bg-slate-900 text-white rounded-xl px-5 font-bold">儲存</button>
                 </div>
-            </div>
-
-            <div class="glass-card p-5 mb-8 border-t-4 border-t-purple-500">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-2"><h2 class="font-bold text-slate-800">Fugle (富果) API Key</h2></div>
-                </div>
+            </div></details>
+            <details class="glass-card sijian-fold mb-4"><summary>Fugle API Key</summary><div class="fold-body">
                 <div class="flex gap-2">
-                    <input type="password" id="api-key-input" placeholder="貼上您的 X-API-KEY" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm focus:outline-none">
+                    <input type="password" id="api-key-input" placeholder="X-API-KEY" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm focus:outline-none">
                     <button onclick="saveApiKey()" class="bg-slate-900 hover:bg-slate-800 text-white rounded-xl px-5 font-bold transition-all shadow-sm active:scale-95">儲存</button>
                 </div>
-            </div>
-                    <div class="glass-card p-5 mb-8 border-t-4 border-t-emerald-500">
-                <h2 class="font-bold text-slate-800 mb-2">雲端同步 (GitHub Gist)</h2>
-                <p class="text-xs font-semibold text-slate-400 mb-3">貼上具 gist 權限的 GitHub Token，備份會存到你帳號下的一個私密 Gist，換裝置時用同一組 Token + Gist ID 還原。Token 只存本機、不進備份檔。</p>
+            </div></details>
+            <details class="glass-card sijian-fold mb-4"><summary>雲端同步 (Gist)</summary><div class="fold-body">
+                <p class="text-xs font-semibold text-slate-400 mb-3">Token 只存本機，不進備份檔。</p>
                 <div class="flex gap-2 mb-2">
                     <input type="password" id="gist-token-input" placeholder="GitHub Token (gist)" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm focus:outline-none">
                     <button onclick="saveGistSettings()" class="bg-slate-900 text-white rounded-xl px-5 font-bold">儲存</button>
                 </div>
                 <input type="text" id="gist-id-input" placeholder="Gist ID（第一次上傳後自動產生）" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm mb-3 focus:outline-none">
                 <div class="grid grid-cols-2 gap-3">
-                    <button onclick="gistSyncUpload()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">上傳備份到雲端</button>
-                    <button onclick="gistSyncDownload()" class="bg-slate-900 text-white font-bold py-3 rounded-xl text-sm">從雲端還原</button>
+                    <button onclick="gistSyncUpload()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">上傳</button>
+                    <button onclick="gistSyncDownload()" class="bg-slate-900 text-white font-bold py-3 rounded-xl text-sm">還原</button>
                 </div>
                 <div id="gist-status" class="text-xs font-semibold text-slate-400 mt-2"></div>
                 <label class="flex items-center gap-2 mt-3 text-xs font-bold text-slate-600">
                     <input type="checkbox" id="gist-auto-sync" onchange="toggleGistAutoSync(this.checked)" class="w-4 h-4 accent-slate-900">
-                    開啟時自動檢查雲端是否有較新的備份（有才提示還原，不會自動覆蓋）
+                    開啟時檢查雲端新備份
                 </label>
                 <label class="flex items-center gap-2 mt-2 text-xs font-bold text-slate-600">
                     <input type="checkbox" id="gist-auto-upload" onchange="toggleGistAutoUpload(this.checked)" class="w-4 h-4 accent-slate-900">
-                    資料變更後自動上傳到雲端（約 15 秒後；雲端有較新版本時停下提示，不會自動覆蓋）
+                    資料變更後自動上傳
                 </label>
                 <div id="gist-last-sync" class="text-xs font-semibold text-slate-400 mt-2"></div>
-            </div>
+            </div></details>
+            <details class="glass-card sijian-fold mb-4"><summary>本機快照</summary><div class="fold-body"><div id="snapshot-card"></div></div></details>
 
-            <div class="glass-card p-5 mb-8 border-t-4 border-t-amber-500">
-                <div id="snapshot-card"></div>
-            </div>
-
-            <div class="glass-card p-5 mb-8 border-t-4 border-t-indigo-500">
-                <h2 class="font-bold text-slate-800 mb-2">AI 組合解讀 (Gemini)</h2>
+            <details class="glass-card sijian-fold mb-4"><summary>AI 解讀</summary><div class="fold-body">
                 <div class="flex gap-2 mb-3">
-                    <input type="password" id="gemini-key-input" placeholder="貼上您的 Gemini API Key" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm focus:outline-none">
+                    <input type="password" id="gemini-key-input" placeholder="Gemini API Key" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3 font-mono text-sm focus:outline-none">
                     <button onclick="saveGeminiKey()" class="bg-slate-900 text-white rounded-xl px-5 font-bold">儲存</button>
                 </div>
-                <button onclick="generateAiSummary()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm">產生 AI 組合解讀</button>
+                <button onclick="generateAiSummary()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-sm">產生解讀</button>
                 <div id="ai-result" class="text-xs font-semibold text-slate-600 mt-3 whitespace-pre-wrap"></div>
-            </div>
-
-            <div class="glass-card p-5 mb-8 border-t-4 border-t-slate-500">
-                <h2 class="font-bold text-slate-800 mb-2">外觀</h2>
-                <button onclick="toggleDarkMode()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">切換深色 / 淺色模式</button>
+            </div></details>
+            <div class="glass-card p-5 mb-8">
+                <h2 class="mb-2">外觀</h2>
+                <button onclick="toggleDarkMode()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm">深色 / 淺色</button>
             </div>
             <p id="app-version" class="text-center text-xs font-semibold text-slate-400 mb-8"></p>
 </section>
@@ -1000,19 +938,19 @@
     <nav class="fixed bottom-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200/60 flex justify-around items-center pb-safe pt-1.5 px-2 z-50 shadow-sm">
         <button onclick="switchTab('assets')" id="tab-assets" class="flex flex-col items-center p-2 pt-1.5 tab-active flex-1 transition-colors relative group">
             <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
-            <span class="text-[10px]">資產總覽</span>
+            <span>資產</span>
         </button>
         <button onclick="switchTab('rebalance')" id="tab-rebalance" class="flex flex-col items-center p-2 pt-1.5 tab-inactive flex-1 transition-colors relative group">
             <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
-            <span class="text-[10px]">再平衡</span>
+            <span>再平衡</span>
         </button>
         <button onclick="switchTab('waterlevel')" id="tab-waterlevel" class="flex flex-col items-center p-2 pt-1.5 tab-inactive flex-1 transition-colors relative group">
             <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-            <span class="text-[10px]">市場水位</span>
+            <span>水位</span>
         </button>
         <button onclick="switchTab('settings')" id="tab-settings" class="flex flex-col items-center p-2 pt-1.5 tab-inactive flex-1 transition-colors relative group">
             <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
-            <span class="text-[10px]">設定</span>
+            <span>設定</span>
         </button>
     </nav>
 

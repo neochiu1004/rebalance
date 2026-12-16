@@ -72,9 +72,9 @@ async function renderBenchmarkCard() {
     if (statsEl) {
         const cls = v => v >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]';
         statsEl.innerHTML = `
-            <div><div class="text-[10px] font-bold text-slate-400">你的組合</div><div class="text-lg font-black ${cls(portFinal)}">${portFinal >= 0 ? '+' : ''}${portFinal.toFixed(2)}%</div></div>
-            <div><div class="text-[10px] font-bold text-slate-400">0050 同期</div><div class="text-lg font-black ${cls(benchFinal)}">${benchFinal >= 0 ? '+' : ''}${benchFinal.toFixed(2)}%</div></div>
-            <div class="text-right"><div class="text-[10px] font-bold text-slate-400">超額報酬</div><div class="text-lg font-black ${cls(excess)}">${excess >= 0 ? '+' : ''}${excess.toFixed(2)}%</div></div>`;
+            <div><div class="text-xs font-bold text-slate-400">你的組合</div><div class="text-lg font-black ${cls(portFinal)}">${portFinal >= 0 ? '+' : ''}${portFinal.toFixed(2)}%</div></div>
+            <div><div class="text-xs font-bold text-slate-400">0050 同期</div><div class="text-lg font-black ${cls(benchFinal)}">${benchFinal >= 0 ? '+' : ''}${benchFinal.toFixed(2)}%</div></div>
+            <div class="text-right"><div class="text-xs font-bold text-slate-400">超額報酬</div><div class="text-lg font-black ${cls(excess)}">${excess >= 0 ? '+' : ''}${excess.toFixed(2)}%</div></div>`;
     }
 
     const canvas = document.getElementById('benchmark-chart');
@@ -149,9 +149,9 @@ async function renderMarketBar() {
         const arrow = c.changePercent > 0 ? '▲' : c.changePercent < 0 ? '▼' : '—';
         const sign = c.change > 0 ? '+' : c.change < 0 ? '-' : '';
         const points = Math.abs(c.change).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        return `<div class="flex-1 min-w-[86px]"><div class="text-[10px] font-bold text-slate-400">${c.label}</div><div class="text-sm font-black text-slate-900">${fmtPrice(c.price)}</div><div class="text-[10px] font-black ${cls}">${arrow} ${sign}${points}（${sign}${Math.abs(c.changePercent).toFixed(2)}%）</div></div>`;
+        return `<div class="flex-1 min-w-[86px]"><div class="text-xs font-bold text-slate-400">${c.label}</div><div class="text-sm font-black text-slate-900">${fmtPrice(c.price)}</div><div class="text-xs font-black ${cls}">${arrow} ${sign}${points}（${sign}${Math.abs(c.changePercent).toFixed(2)}%）</div></div>`;
     }).join('');
-    const riskHtml = risk ? `<div class="flex items-center gap-1.5 shrink-0 pl-2 border-l border-slate-100"><span class="w-2.5 h-2.5 rounded-full ${risk.color} animate-pulse"></span><div><div class="text-[10px] font-bold text-slate-400">大盤風險（0050）</div><div class="text-xs font-black ${risk.text}">${risk.label}・距高 ${risk.drawdown.toFixed(1)}%</div></div></div>` : '';
+    const riskHtml = risk ? `<div class="flex items-center gap-1.5 shrink-0 pl-2 border-l border-slate-100"><span class="w-2.5 h-2.5 rounded-full ${risk.color} animate-pulse"></span><div><div class="text-xs font-bold text-slate-400">大盤風險（0050）</div><div class="text-xs font-black ${risk.text}">${risk.label}・距高 ${risk.drawdown.toFixed(1)}%</div></div></div>` : '';
     el.innerHTML = `<div class="glass-card p-3.5 mb-5 flex flex-wrap items-center gap-3">${cellHtml}${riskHtml}</div>`;
     renderTaiexHighsHeader();
 }
@@ -626,9 +626,9 @@ async function renderIndustryCard() {
         return `<div class="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0">
             <div class="flex-1 min-w-0"><div class="text-xs font-black text-slate-800 truncate">${escapeHtml(g.name)}</div>
             <div class="h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-full bg-blue-500 rounded-full" style="width:${Math.min(100, g.weight).toFixed(1)}%"></div></div></div>
-            <div class="text-right shrink-0 w-[64px]"><div class="text-xs font-black text-slate-900">${g.weight.toFixed(1)}%</div><div class="text-[10px] font-bold text-slate-400">NT$${fmt(g.value)}</div></div>
-            <div class="text-right shrink-0 w-[76px]"><div class="text-[10px] font-bold text-slate-400">未實現</div><div class="text-xs font-black ${pnlCls}">${g.pnl >= 0 ? '+' : '-'}${fmt(Math.abs(g.pnl))}</div></div>
-            <div class="text-right shrink-0 w-[58px]"><div class="text-[10px] font-bold text-slate-400">20日動能</div><div class="text-xs">${mom}</div></div>
+            <div class="text-right shrink-0 w-[64px]"><div class="text-xs font-black text-slate-900">${g.weight.toFixed(1)}%</div><div class="text-xs font-bold text-slate-400">NT$${fmt(g.value)}</div></div>
+            <div class="text-right shrink-0 w-[76px]"><div class="text-xs font-bold text-slate-400">未實現</div><div class="text-xs font-black ${pnlCls}">${g.pnl >= 0 ? '+' : '-'}${fmt(Math.abs(g.pnl))}</div></div>
+            <div class="text-right shrink-0 w-[58px]"><div class="text-xs font-bold text-slate-400">20日動能</div><div class="text-xs">${mom}</div></div>
         </div>`;
     }).join('');
 }

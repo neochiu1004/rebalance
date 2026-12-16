@@ -1250,7 +1250,7 @@ function renderWaterLevel() {
             <div class="glass-card p-5 transition-all hover:border-slate-300 relative mb-4 shadow-sm">
                 <div class="flex justify-between items-center mb-2">
                     <div class="font-bold text-slate-800 text-lg">${nameDisplay}</div>
-                    <button onclick="openHighPointModal(${idx})" class="text-[11px] font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 shadow-sm active:scale-95">設定高點</button>
+                    <button onclick="openHighPointModal(${idx})" class="text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 shadow-sm active:scale-95">設定高點</button>
                 </div>
                 <div class="text-xs font-semibold text-slate-400">請設定或自動帶入「歷史高點」，即可解鎖市場水位分析。</div>
             </div>`;
@@ -1323,7 +1323,7 @@ function renderWaterLevel() {
                     <div class="flex items-center gap-2">
                         <svg class="w-4 h-4 text-orange-500 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M17.5 11.2c-.3-.3-.9-.2-1 .2-.3 1.1-1.3 2-2.5 2-1.4 0-2.5-1.1-2.5-2.5 0-1 .5-1.9 1.4-2.3.4-.2.6-.7.4-1.1l-.1-.2c-.2-.4-.8-.5-1.2-.2C10.6 8.3 10 10.1 10 12c0 2.8 2.2 5 5 5s5-2.2 5-5c0-1.8-.7-3.4-1.9-4.5-.3-.3-.8-.3-1.1 0l-.1.1c-.3.4-.3.9 0 1.2 1 1 1.6 2.3 1.6 3.7 0 .5-.1 1-.3 1.5-.1.4-.6.6-1 .4-.2-.1-.5-.2-.7-.2z"/></svg>
                         <span class="text-slate-900 font-bold text-base w-[72px] text-right tabular-nums">${fmtPrice(p.price)}</span>
-                        <span class="text-slate-400 text-[10px]">←</span>
+                        <span class="text-slate-400 text-xs">←</span>
                         <span class="text-slate-900 font-bold text-sm">現價</span>
                     </div>
                     <span></span>
@@ -1352,7 +1352,7 @@ function renderWaterLevel() {
             <div class="flex items-center justify-between ${extraClasses}">
                 <div class="flex items-center gap-2">
                     <span class="${priceColor} font-medium w-[72px] text-right tabular-nums">${fmtPrice(p.price)}</span>
-                    <span class="text-slate-400 text-[10px]">←</span>
+                    <span class="text-slate-400 text-xs">←</span>
                     <span class="${nameColor} font-medium text-sm">${p.name}</span>
                     ${dateStr}
                 </div>
@@ -1371,7 +1371,7 @@ function renderWaterLevel() {
                         <span class="text-xs font-normal text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">📈 走勢圖</span>
                     </h3>
                 </div>
-                <button onclick="event.stopPropagation(); openHighPointModal(${idx})" class="text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm active:scale-95 transition-colors hover:bg-slate-100 shrink-0">⚡ 更新點位</button>
+                <button onclick="event.stopPropagation(); openHighPointModal(${idx})" class="text-xs font-bold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm active:scale-95 transition-colors hover:bg-slate-100 shrink-0">⚡ 更新點位</button>
             </div>
 
             <div class="px-1 mb-5 relative">
@@ -1393,15 +1393,15 @@ function renderWaterLevel() {
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
                 <div class="${zoneBg} p-3 rounded-xl border border-white flex flex-col justify-center items-center text-center shadow-sm">
-                    <span class="text-[10px] font-bold text-slate-500 mb-0.5">目前水位狀態</span>
+                    <span class="text-xs font-bold text-slate-500 mb-0.5">目前水位狀態</span>
                     <span class="text-sm font-black ${zoneColor}">${zoneText}</span>
                 </div>
                 <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col justify-center items-center text-center shadow-inner">
-                    <span class="text-[10px] font-bold text-slate-500 mb-0.5">距最高點回檔</span>
+                    <span class="text-xs font-bold text-slate-500 mb-0.5">距最高點回檔</span>
                     <span class="text-sm font-black ${zoneColor}">${dropSign}${dropPct.toFixed(2)}%</span>
                 </div>
                 <div class="bg-indigo-50/60 p-3 rounded-xl border border-indigo-100 flex flex-col justify-center items-center text-center shadow-inner col-span-2 sm:col-span-1">
-                    <span class="text-[10px] font-bold text-slate-500 mb-0.5">均線趨勢</span>
+                    <span class="text-xs font-bold text-slate-500 mb-0.5">均線趨勢</span>
                     <span class="text-sm font-black ${trend.signal === '多頭' ? 'text-emerald-600' : trend.signal === '空頭' ? 'text-rose-600' : 'text-indigo-600'}">${trend.signal}</span>
                     <span class="text-[9px] text-slate-400 mt-0.5">${trend.ma60 === null ? '需至少 60 日資料' : `MA20 ${fmtPrice(trend.ma20)} · MA60 ${fmtPrice(trend.ma60)}`}</span>
                 </div>

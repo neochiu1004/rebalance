@@ -74,15 +74,15 @@ function renderTradeTab() {
 
                     <div id="new-stock-fields" class="grid grid-cols-2 gap-3 bg-lime-50 border border-lime-100 rounded-xl p-3">
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-500 mb-1">台股代號</label>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">台股代號</label>
                             <input type="text" id="trade-new-symbol" placeholder="例：0050" class="w-full border-slate-200 rounded-lg text-sm">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-500 mb-1">名稱（選填）</label>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">名稱（選填）</label>
                             <input type="text" id="trade-new-name" placeholder="例：元大台灣50" class="w-full border-slate-200 rounded-lg text-sm">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Beta（選填）</label>
+                            <label class="block text-xs font-bold text-slate-500 mb-1">Beta（選填）</label>
                             <input type="number" id="trade-new-beta" min="0" step="0.1" value="1" class="w-full border-slate-200 rounded-lg text-sm">
                         </div>
                     </div>
@@ -147,10 +147,11 @@ function renderTradeTab() {
                 </form>
             </div>
 
-            <!-- CSV 匯入區塊 -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex justify-between items-center">
+            <!-- CSV 匯入區塊（次要入口，折疊） -->
+            <details class="glass-card sijian-fold"><summary>匯入券商 CSV</summary><div class="fold-body">
+            <div class="flex justify-between items-center">
                 <div>
-                    <h3 class="text-sm font-bold text-slate-800">匯入券商對帳單</h3>
+                    <h3 class="text-sm font-bold text-slate-800">成交明細</h3>
                 </div>
                 <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2 px-4 rounded-lg transition-colors">
                     選擇檔案
@@ -159,14 +160,14 @@ function renderTradeTab() {
             </div>
 
             <!-- 貼上 JSON 匯入區塊（信件成交，委託單號防重） -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+            <div class="glass-card p-6">
                 <h3 class="text-sm font-bold text-slate-800">匯入成交 JSON</h3>
-                <p class="text-xs text-slate-400 mt-1">在 Telegram 複製 JSON 後，按下方按鈕讀取剪貼簿，確認後匯入；重複匯入會以委託單號自動略過。</p>
-                <button type="button" onclick="handleClipboardImport()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition-colors mt-3">📋 貼上並匯入</button>
+                
+                <button type="button" onclick="handleClipboardImport()" class="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition-colors mt-3">貼上並匯入</button>
                 <div class="flex items-center justify-between mt-3">
                     <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
                         <input id="paste-json-sync-cash" type="checkbox" checked class="w-4 h-4 accent-slate-900">
-                        同步現金（買扣、賣加）
+                        同步現金
                     </label>
                     <button type="button" onclick="toggleManualPaste()" class="text-xs font-semibold text-slate-400 underline">手動貼上</button>
                 </div>
@@ -180,16 +181,16 @@ function renderTradeTab() {
             </div>
 
             <!-- 底倉匯入區塊（庫存格式，不同於交易明細） -->
-            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex justify-between items-center">
+            <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800">匯入庫存建立底倉</h3>
-                    <p class="text-xs text-slate-400 mt-1">券商庫存 CSV（股票名稱、股數、成交均價、市價、付出成本），建立現有持股，不扣現金；已有持股或已建立過底倉的會自動略過</p>
                 </div>
                 <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2 px-4 rounded-lg transition-colors shrink-0 ml-4">
                     選擇檔案
                     <input type="file" accept=".csv" class="hidden" onchange="handleBasePositionUpload(event)">
                 </label>
             </div>
+            </div></details>
 
         </div>
     `;
@@ -481,7 +482,7 @@ function renderGlobalTradeHistory() {
                 </div>
                 <div class="text-right shrink-0 ml-3">
                     <div class="flex items-center justify-end">
-                        <span class="text-[10px] font-bold text-slate-400 mr-1">現價</span>
+                        <span class="text-xs font-bold text-slate-400 mr-1">現價</span>
                         <button onclick="deleteGlobalTransaction(${t.sIdx}, '${t.id}')" class="text-slate-400 hover:text-red-500 transition-colors p-1">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                         </button>

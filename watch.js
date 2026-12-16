@@ -130,18 +130,18 @@ function renderWatchStocks() {
             <!-- 參考截圖呈現：現價、漲跌、成交量 -->
             <div class="grid grid-cols-3 gap-2 bg-slate-50/70 p-3 rounded-xl border border-slate-100 text-center">
                 <div>
-                    <div class="text-[10px] font-bold text-slate-400 uppercase">成交價</div>
+                    <div class="text-xs font-bold text-slate-400 uppercase">成交價</div>
                     <div class="text-lg font-black ${pColor} tracking-tight">${price > 0 ? fmtPrice(price) : '--'}</div>
                 </div>
                 <div>
-                    <div class="text-[10px] font-bold text-slate-400 uppercase">漲跌幅 (額)</div>
+                    <div class="text-xs font-bold text-slate-400 uppercase">漲跌幅 (額)</div>
                     <div class="text-sm font-black ${pColor} mt-0.5">
                         ${price > 0 ? `${sign}${Math.abs(cp).toFixed(2)}%` : '--'}
                     </div>
-                    <div class="text-[10px] font-bold ${pColor}">${price > 0 ? `(${chgSign}${chg.toFixed(2)})` : ''}</div>
+                    <div class="text-xs font-bold ${pColor}">${price > 0 ? `(${chgSign}${chg.toFixed(2)})` : ''}</div>
                 </div>
                 <div>
-                    <div class="text-[10px] font-bold text-slate-400 uppercase">成交量</div>
+                    <div class="text-xs font-bold text-slate-400 uppercase">成交量</div>
                     <div class="text-sm font-black text-slate-800 mt-1">${volumeText}</div>
                 </div>
             </div>
@@ -339,7 +339,7 @@ async function renderStockSearchResults(keyword) {
         const meta = [marketLabel, item.industry].filter(Boolean).join('・');
         return `<button type="button" onclick="addWatchStockFromSearch(this.dataset.symbol, this.dataset.name)" data-symbol="${escapeHtml(item.symbol)}" data-name="${escapeHtml(item.name)}" class="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50 text-left transition-colors">
             <span class="font-bold text-slate-800 text-sm">${escapeHtml(item.name)} <span class="text-xs font-semibold text-slate-400 font-mono">${escapeHtml(item.symbol)}</span></span>
-            <span class="text-[11px] font-semibold text-slate-400 shrink-0">${escapeHtml(meta)}</span>
+            <span class="text-xs font-semibold text-slate-400 shrink-0">${escapeHtml(meta)}</span>
         </button>`;
     }).join('');
 }
