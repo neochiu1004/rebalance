@@ -121,6 +121,48 @@ function updateTopUpWatchLine(metrics, waterPct) {
     }
 }
 
+// ---------- 內部權重偏離提醒（只在偏離 >10 個百分點時顯示，不加噪音） ----------
+// 純函數：以目標權重 >0 的股票為範圍，現值占比 vs 正規化目標權重；剛好 10pp 不提示。
+function computeInternalWeightDeviation(stocks, threshold) {
+    const limit = Number.isFinite(Number(threshold)) ? Number(threshold) : 10;
+    const rows = (stocks || []).map(s => {
+        const price = Number(s.price) || Number(s.costPrice) || 0;
+        return {
+            symbol: s.symbol,
+            currentValue: Math.max(0, (Number(s.shares) || 0) * price),
+            weight: parseFloat(s.targetWeight) || 0,
+            price
+        };
+    }).filter(r => r.weight > 0 && r.price > 0);
+    const totalValue = rows.reduce((sum, r) => sum + r.currentValue, 0);
+    const totalWeight = rows.reduce((sum, r) => sum + r.weight, 0);
+    if (rows.length < 2 || totalValue <= 0 || totalWeight <= 0) {
+        return { deviated: false, threshold: limit, maxDeviation: 0, items: [] };
+    }
+    const items = rows.map(r => {
+        const currentWeight = (r.currentValue / totalValue) * 100;
+        const targetWeight = (r.weight / totalWeight) * 100;
+        return { symbol: r.symbol, currentWeight, targetWeight, deviation: currentWeight - targetWeight };
+    });
+    const maxDeviation = Math.max(...items.map(it => Math.abs(it.deviation)));
+    return { deviated: maxDeviation > limit + 1e-9, threshold: limit, maxDeviation, items };
+}
+// 顯示偏離一行（水位卡監看行下方）；未偏離時整行隱藏。
+function updateInternalWeightLine(stocks) {
+    const el = document.getElementById('internal-weight-line');
+    if (!el) return;
+    const r = computeInternalWeightDeviation(stocks);
+    if (!r.deviated) {
+        el.innerText = '';
+        el.classList.add('hidden');
+        return;
+    }
+    const current = r.items.map(it => `${it.symbol} ${it.currentWeight.toFixed(1)}%`).join('／');
+    const target = r.items.map(it => `${it.targetWeight.toFixed(1)}%`).join('／');
+    el.innerText = `內部權重 ${current}，偏離目標（${target}）`;
+    el.classList.remove('hidden');
+}
+
 function balanceWeights() {
     if (!state || !state.stocks) return;
     let lockedSum = state.stocks.filter(s => s.isLocked).reduce((sum, s) => sum + parseFloat(s.targetWeight || 0), 0);
@@ -283,14 +325,14 @@ function updateTargetUI() {
     if (elStockSlider) elStockSlider.value = state.targetStockRatio;
 }
 
-// 選擇再平衡計算模式 (整體等比例 vs 精準對齊權重)
+// 選擇再平衡計算模式 (優先校正權重 vs 精準對齊權重)
 function setRebalanceMode(mode) {
     state.rebalanceMode = mode;
     saveState();
     if (typeof updateAllData === 'function') updateAllData();
     renderRebalanceResult();
     if (typeof showToast === 'function') {
-        showToast(mode === 'global' ? '已切換模式：整體等比例' : '已切換模式：精準對齊權重');
+        showToast(mode === 'global' ? '已切換模式：優先校正權重' : '已切換模式：精準對齊權重');
     }
 }
 
@@ -452,7 +494,9 @@ function clearCustomTargetShares(index) {
 }
 
 // 純函數：調倉建議計算。自訂目標股數的股票先定案（建議股數 = |目標 − 目前|，精確股數），
-// 其餘股票分配剩餘股票池：individual 按目標權重正規化、global 按現值比例分剩餘差額（賣出不超過持有）。
+// 其餘股票分配剩餘股票池：individual 直接對齊目標權重（可一買一賣）；
+// global 總差額不變、只同向交易：買進按「距目標值缺口」比例優先補低權重，
+// 賣出按「超出目標值金額」比例優先減高權重，補後內部權重往目標靠（賣出不超過持有）。
 function computeRebalancePlan(stocks, poolValue, mode, customMap) {
     const map = customMap || {};
     const items = (stocks || []).map(s => {
@@ -479,11 +523,33 @@ function computeRebalancePlan(stocks, poolValue, mode, customMap) {
         const totalCurrent = items.reduce((sum, it) => sum + it.currentValue, 0);
         const othersCurrent = others.reduce((sum, it) => sum + it.currentValue, 0);
         const remainingDiff = (poolValue - totalCurrent) - customDiffSum;
+        const remainingPool = Math.max(0, poolValue - customValueSum);
+        const totalWeight = others.reduce((sum, it) => sum + it.weight, 0);
+        // 各檔在剩餘池中的目標值與缺口（正=低權重待補、負=高權重待減）
         others.forEach(it => {
-            it.diffValue = othersCurrent > 0 ? remainingDiff * (it.currentValue / othersCurrent) : 0;
+            it.desiredValue = totalWeight > 0 ? remainingPool * (it.weight / totalWeight) : it.currentValue;
+            it.gapValue = it.desiredValue - it.currentValue;
+        });
+        const positiveGapSum = others.reduce((sum, it) => sum + Math.max(0, it.gapValue), 0);
+        const excessSum = others.reduce((sum, it) => sum + Math.max(0, -it.gapValue), 0);
+        others.forEach(it => {
+            if (remainingDiff > 0 && positiveGapSum > 0) {
+                // 買進只補低權重，按缺口比例分配；總額 = remainingDiff 不變
+                it.diffValue = it.gapValue > 0 ? remainingDiff * (it.gapValue / positiveGapSum) : 0;
+            } else if (remainingDiff < 0 && excessSum > 0) {
+                // 賣出只減高權重，按超額比例分配；總額 = remainingDiff 不變
+                it.diffValue = it.gapValue < 0 ? remainingDiff * (-it.gapValue / excessSum) : 0;
+            } else if (remainingDiff !== 0 && othersCurrent > 0) {
+                // 無目標權重可參照時退回按現值比例
+                it.diffValue = remainingDiff * (it.currentValue / othersCurrent);
+            } else {
+                it.diffValue = 0;
+            }
             if (it.diffValue < -it.currentValue) it.diffValue = -it.currentValue;
             it.targetValue = it.currentValue + it.diffValue;
             it.suggestShares = it.price > 0 ? Math.round(Math.abs(it.diffValue) / it.price) : 0;
+            delete it.desiredValue;
+            delete it.gapValue;
         });
     } else {
         const remainingPool = Math.max(0, poolValue - customValueSum);
@@ -520,6 +586,7 @@ function renderRebalanceResult(metrics) {
     if (elDevSliderVal) elDevSliderVal.innerText = state.deviation || 3;
     if (elDevSlider) elDevSlider.value = state.deviation || 3;
     updateTopUpWatchLine(metrics, activeStockRatio);
+    updateInternalWeightLine(state.stocks);
 
     // 3. 更新目標數值雙欄卡片
     const elTargetStockMarket = document.getElementById('target-stock-market-val');
@@ -612,7 +679,7 @@ function renderRebalanceResult(metrics) {
         </div>`;
     });
 
-    const rebalanceModeStr = state.rebalanceMode === 'global' ? '整體等比例' : '精準對齊權重';
+    const rebalanceModeStr = state.rebalanceMode === 'global' ? '優先校正權重' : '精準對齊權重';
     const isAggregateBuy = totalStockDiff >= 0;
     const aggregateType = isAggregateBuy ? '組合加碼' : '組合減碼';
     const aggregateColorClass = isAggregateBuy ? 'bg-slate-900 text-white' : 'bg-[#EF4444] text-white';

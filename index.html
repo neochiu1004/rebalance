@@ -708,6 +708,7 @@
                 </div>
                 </details>
                 <div id="topup-watch-line" class="mt-3 pt-3 border-t border-slate-100 text-xs font-bold text-slate-500">監看狀態載入中…</div>
+                <div id="internal-weight-line" class="hidden mt-2 text-xs font-bold text-amber-600"></div>
             </div>
 
             <!-- 4. 建議動作區塊 -->
@@ -802,7 +803,7 @@
                 <div class="text-xs font-bold text-slate-400 mb-3">調整方式</div>
                 <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100/80 rounded-xl">
                     <button type="button" id="btn-mode-global" onclick="setRebalanceMode('global')" class="py-2.5 px-3 rounded-lg text-xs sm:text-sm font-black transition-all bg-slate-900 text-white shadow-sm">
-                        整體等比例
+                        優先校正權重
                     </button>
                     <button type="button" id="btn-mode-individual" onclick="setRebalanceMode('individual')" class="py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold transition-all text-slate-600 hover:text-slate-900">
                         精準對齊權重

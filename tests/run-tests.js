@@ -771,7 +771,7 @@ test('computeRebalancePlan 自訂賣出與超過總池', () => {
     assert(over.exceedsPool === true, '自訂總值 6,000 > 池 5,000 應標記');
     assert(over.items[1].targetValue === 0 && over.items[1].suggestShares === 960, '其餘股票目標 0、出清 960');
 });
-test('computeRebalancePlan 整體等比例：自訂先扣、剩餘按現值比例', () => {
+test('computeRebalancePlan 優先校正權重：自訂先扣、買進只補低權重', () => {
     const stocks = [
         { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },
         { symbol: 'B', shares: 960, price: 10, targetWeight: 50 }
@@ -779,8 +779,64 @@ test('computeRebalancePlan 整體等比例：自訂先扣、剩餘按現值比�
     const r = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'global', { A: 600 })`);
     assert(r.items[0].suggestShares === 400, 'A 自訂買 400');
     assert(r.items[1].suggestShares === 300, 'B 分剩餘差額 3,000 → 買 300');
+    // 無自訂：現值 A2,000/B9,600、池18,600、總差額+7,000；目標值各9,300，
+    // 只有 A 低於目標（缺口7,300），買進全補 A、不買已超重的 B，總額不變
     const plain = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 18600, 'global', {})`);
-    assert(plain.items[0].suggestShares === 121 && plain.items[1].suggestShares === 579, '無自訂 global 與舊公式一致');
+    assert(plain.items[0].suggestShares === 700 && plain.items[1].suggestShares === 0, '買進全補低權重 A');
+    approx(plain.items[0].diffValue + plain.items[1].diffValue, 7000, 0.001, '總差額守恆 7,000');
+});
+test('computeInternalWeightDeviation 邊界：剛好10pp不提示、超過提示', () => {
+    const at = [
+        { symbol: '00631L', shares: 600, price: 10, targetWeight: 50 },
+        { symbol: '00685L', shares: 400, price: 10, targetWeight: 50 }
+    ];
+    const rAt = run(`computeInternalWeightDeviation(${JSON.stringify(at)})`);
+    assert(rAt.deviated === false, '60/40 對 50/50 剛好 10pp 不提示');
+    approx(rAt.maxDeviation, 10, 0.001, '最大偏離 10pp');
+    const over = [
+        { symbol: '00631L', shares: 620, price: 10, targetWeight: 50 },
+        { symbol: '00685L', shares: 380, price: 10, targetWeight: 50 }
+    ];
+    const rOver = run(`computeInternalWeightDeviation(${JSON.stringify(over)})`);
+    assert(rOver.deviated === true, '62/38 超過 10pp 提示');
+    approx(rOver.items[0].currentWeight, 62, 0.001, '00631L 現值權重');
+    approx(rOver.items[1].deviation, -12, 0.001, '00685L 偏離 -12pp');
+    // 目標權重正規化：25/25 等同 50/50；目標 0 的排除股不計入
+    const norm = [
+        { symbol: 'A', shares: 620, price: 10, targetWeight: 25 },
+        { symbol: 'B', shares: 380, price: 10, targetWeight: 25 },
+        { symbol: 'C', shares: 5000, price: 10, targetWeight: 0 }
+    ];
+    const rNorm = run(`computeInternalWeightDeviation(${JSON.stringify(norm)})`);
+    assert(rNorm.deviated === true && rNorm.items.length === 2, '正規化且排除目標0');
+    approx(rNorm.items[0].targetWeight, 50, 0.001, '正規化目標 50');
+    const h = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert(h.includes('id="internal-weight-line"'), '水位卡有內部權重偏離行');
+});
+test('computeRebalancePlan 補倉優先低權重、減碼優先高權重（總額不變）', () => {
+    const stocks = [
+        { symbol: '00631L', shares: 620, price: 10, targetWeight: 50 },
+        { symbol: '00685L', shares: 380, price: 10, targetWeight: 50 }
+    ];
+    // 補倉：池 10,000→11,000 買 1,000，全補低權重 00685L；補後 62/48=56.4/43.6 往 50/50 靠
+    const buy = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 11000, 'global', {})`);
+    assert(buy.items[0].diffValue === 0 && buy.items[1].diffValue === 1000, '買進全補低權重');
+    assert(buy.items[1].suggestShares === 100, '00685L 買 100 股');
+    approx(buy.items[0].diffValue + buy.items[1].diffValue, 1000, 0.001, '補倉總額不變');
+    const postBuyWeight = buy.items[0].targetValue / 11000 * 100;
+    assert(postBuyWeight < 62 && postBuyWeight > 50, '補後權重往目標靠: ' + postBuyWeight);
+    // 減碼：池 10,000→9,000 賣 1,000，全減高權重 00631L；減後 52/38=57.8/42.2
+    const sell = run(`computeRebalancePlan(${JSON.stringify(stocks)}, 9000, 'global', {})`);
+    assert(sell.items[0].diffValue === -1000 && sell.items[1].diffValue === 0, '賣出全減高權重');
+    approx(sell.items[0].diffValue + sell.items[1].diffValue, -1000, 0.001, '減碼總額不變');
+    // 兩檔都低於目標值時按缺口比例分：A2,000/B4,000、池12,000、目標各6,000、缺口4,000/2,000
+    const both = [
+        { symbol: 'A', shares: 200, price: 10, targetWeight: 50 },
+        { symbol: 'B', shares: 400, price: 10, targetWeight: 50 }
+    ];
+    const r = run(`computeRebalancePlan(${JSON.stringify(both)}, 12000, 'global', {})`);
+    approx(r.items[0].diffValue, 4000, 0.001, 'A 補缺口 4,000');
+    approx(r.items[1].diffValue, 2000, 0.001, 'B 補缺口 2,000');
 });
 test('自訂目標股數 UI 與頁面記憶體（rebalance.js 結構）', () => {
     const rbJs = fs.readFileSync(path.join(root, 'rebalance.js'), 'utf8');
