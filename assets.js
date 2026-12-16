@@ -520,8 +520,8 @@ function updateAllData() {
     if (elTotalAsset) elTotalAsset.innerText = fmt(metrics.displayTotal);
     if (elTotalStock) elTotalStock.innerText = fmt(metrics.totalDisplayStockValue);
     if (elCashVal) elCashVal.innerText = fmt(state.cash);
-    if (elChartCenter) elChartCenter.innerText = `現金 ${Math.round(metrics.displayCashRatio)}%`;
-    if (elCashRatio) elCashRatio.innerText = `${Math.round(metrics.displayCashRatio)}%`;
+    if (elChartCenter) elChartCenter.innerText = `現金 ${metrics.displayCashRatio.toFixed(1)}%`;
+    if (elCashRatio) elCashRatio.innerText = `${metrics.displayCashRatio.toFixed(1)}%`;
 
     const pBeta = document.getElementById('portfolio-beta');
     const tBeta = document.getElementById('target-portfolio-beta');
@@ -600,7 +600,7 @@ function updateAllData() {
             <div class="glass-card p-4 transition-all hover:border-slate-300 relative overflow-hidden">
                 <div class="flex justify-between items-center mb-3 pb-3 border-b border-slate-100">
                     <div class="flex items-center gap-2 max-w-[60%]">
-                        <span class="bg-slate-200 text-slate-900 text-sm px-2.5 py-1 rounded-md font-black shrink-0 shadow-inner">${Math.round(ratio)}%</span>
+                        <span class="bg-slate-200 text-slate-900 text-sm px-2.5 py-1 rounded-md font-black shrink-0 shadow-inner">${ratio.toFixed(1)}%</span>
                         <div class="font-bold text-slate-900 text-base sm:text-lg tracking-wide truncate">
                             ${nameDisplay} 
                             <span class="text-slate-600 text-xs sm:text-sm font-semibold ml-1">${symbolDisplay} β=${s.beta || 1}</span>

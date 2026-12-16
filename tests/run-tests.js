@@ -1284,6 +1284,55 @@ async function asyncTests() {
     run(`state.gistAutoUpload = false; state.gistToken = ''; state.gistId = '';`);
 }
 
+
+// ---------- 補倉監看（rebalance.js computeTopUpWatch） ----------
+test('監看參數由目標推導：邊界17、取消18.5、10天', () => {
+    const p = run(`topUpWatchParams(20)`);
+    assert(p.boundary === 17 && p.cancelWater === 18.5 && p.maxDays === 10, JSON.stringify(p));
+});
+test('未監看：距邊界金額與跌幅', () => {
+    // 股票 73,758 / 總 391,396（水位18.84%）：跌到17%需股票再跌 (73758-0.17*391396)/0.83 ≈ 8,700
+    const r = run(`computeTopUpWatch({targetStockRatio:20, waterPct:18.84, stockValue:73758, total:391396, watch:{}, today:'2026-12-16', taiexRows:[]})`);
+    assert(r.status === 'normal', r.status);
+    approx(r.distanceAmount, 8700, 5, '距邊界金額');
+    approx(r.distancePct, 11.8, 0.2, '距邊界跌幅%');
+});
+test('水位跌破邊界進入監看；回到邊界上不取消（邊界非取消門檻）', () => {
+    const r1 = run(`computeTopUpWatch({targetStockRatio:20, waterPct:16.4, stockValue:65000, total:396000, watch:{}, today:'2026-12-16', taiexRows:[]})`);
+    assert(r1.status === 'armed' && r1.watch.armedSince === '2026-12-16' && r1.dayCount === 1, JSON.stringify(r1));
+    const r2 = run(`computeTopUpWatch({targetStockRatio:20, waterPct:17.5, stockValue:69000, total:394000, watch:{armedSince:'2026-12-16'}, today:'2026-12-17', taiexRows:[{date:'2026-12-16',high:36694,close:36102}]})`);
+    assert(r2.status === 'armed', '17.5% 仍監看: ' + r2.status);
+    approx(r2.bThreshold, 36694, 0.01, 'B觸發價=前日高');
+});
+test('B觸發：收盤站上前日高→triggered；水位>18.5→小缺口取消', () => {
+    const rows = `[{date:'2026-12-15',high:36694,close:36102},{date:'2026-12-16',high:36800,close:36750}]`;
+    const r = run(`computeTopUpWatch({targetStockRatio:20, waterPct:17.2, stockValue:68000, total:395000, watch:{armedSince:'2026-12-15'}, today:'2026-12-17', taiexRows:${rows}})`);
+    assert(r.status === 'triggered' && r.watch.triggeredDate === '2026-12-16', JSON.stringify(r));
+    const r2 = run(`computeTopUpWatch({targetStockRatio:20, waterPct:19.0, stockValue:75000, total:395000, watch:{armedSince:'2026-12-15'}, today:'2026-12-17', taiexRows:${rows}})`);
+    assert(r2.status === 'cancelled-small-gap' && !r2.watch.armedSince, JSON.stringify(r2));
+});
+test('監看滿10交易日未觸發→取消；水位回目標→結案', () => {
+    const r = run(`computeTopUpWatch({targetStockRatio:20, waterPct:16.0, stockValue:63000, total:394000, watch:{armedSince:'2026-12-01'}, today:'2026-12-16', taiexRows:[]})`);
+    assert(r.status === 'cancelled-timeout' && r.estimatedDays === true, JSON.stringify(r));
+    const r2 = run(`computeTopUpWatch({targetStockRatio:20, waterPct:20.1, stockValue:80000, total:398000, watch:{armedSince:'2026-12-15'}, today:'2026-12-16', taiexRows:[]})`);
+    assert(r2.status === 'normal' && !r2.watch.armedSince, JSON.stringify(r2));
+});
+test('百分比一位小數：股票%+現金%=100.0', () => {
+    const cashRatio = 317638.5 / 391396.1 * 100;
+    const stockRatio = 100 - cashRatio;
+    const sum = Number(stockRatio.toFixed(1)) + Number(cashRatio.toFixed(1));
+    approx(sum, 100.0, 0.051, '加總');
+    const aJs = fs.readFileSync(path.join(root, 'assets.js'), 'utf8');
+    assert(!aJs.includes('Math.round(metrics.displayCashRatio)'), '現金比例不再取整');
+    assert(aJs.includes('displayCashRatio.toFixed(1)'), '現金比例一位小數');
+});
+test('容許偏差新安裝預設3、監看邊界註明與偏差分開', () => {
+    const sJs = fs.readFileSync(path.join(root, 'state.js'), 'utf8');
+    assert(sJs.includes("mce_deviation'))) ? parseFloat(localStorage.getItem('mce_deviation')) : 3"), 'deviation 預設3');
+    const h = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert(h.includes('id="topup-watch-line"'), '水位卡有監看狀態行');
+});
+
 asyncTests().then(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);

@@ -73,7 +73,7 @@ function computeRebalanceAlerts() {
         const currentWeight = (value / metrics.displayTotal) * 100;
         const targetWeight = totalTargetWeight > 0 ? ((Number(s.targetWeight) || 0) / totalTargetWeight) * (Number(state.targetStockRatio) || 0) : 0;
         const diff = currentWeight - targetWeight;
-        if (Math.abs(diff) <= (Number(state.deviation) || 5)) return;
+        if (Math.abs(diff) <= (Number(state.deviation) || 3)) return;
         const targetValue = (targetWeight / 100) * metrics.displayTotal;
         const deltaShares = Math.round((targetValue - value) / price);
         if (!deltaShares) return;
@@ -90,7 +90,7 @@ function renderRebalanceAlerts() {
     const alerts = computeRebalanceAlerts();
     if (!alerts.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="glass-card p-4 mb-4 border-l-4 border-l-amber-500">
-        <div class="text-sm font-black text-slate-900 mb-2">偏離提醒（超過 ±${Number(state.deviation) || 5}%）</div>
+        <div class="text-sm font-black text-slate-900 mb-2">偏離提醒（超過 ±${Number(state.deviation) || 3}%）</div>
         ${alerts.map(a => `<div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0 text-xs">
             <span class="font-black text-slate-800">${escapeHtml(a.name)} <span class="text-slate-400 font-bold">${escapeHtml(a.symbol || '')}</span></span>
             <span class="font-bold text-slate-500">現 ${a.currentWeight.toFixed(1)}% → 目標 ${a.targetWeight.toFixed(1)}%</span>

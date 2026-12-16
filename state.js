@@ -86,7 +86,7 @@ const storedDividends = readStoredJson('mce_dividends', []);
 const state = {
     cash: Number.isFinite(parseFloat(localStorage.getItem('mce_cash'))) ? roundMoney(parseFloat(localStorage.getItem('mce_cash'))) : 0,
     targetStockRatio: Number.isFinite(parseFloat(localStorage.getItem('mce_target_stock'))) ? parseFloat(localStorage.getItem('mce_target_stock')) : 50,
-    deviation: Number.isFinite(parseFloat(localStorage.getItem('mce_deviation'))) ? parseFloat(localStorage.getItem('mce_deviation')) : 5,
+    deviation: Number.isFinite(parseFloat(localStorage.getItem('mce_deviation'))) ? parseFloat(localStorage.getItem('mce_deviation')) : 3,
     cashFlowFirst: localStorage.getItem('mce_cash_flow_first') !== 'false',
     stocks: (Array.isArray(storedStocks) ? storedStocks : []).map(sanitizeStockHistory),
     watchStocks: (Array.isArray(storedWatchStocks) ? storedWatchStocks : []).map(sanitizeStockHistory),
@@ -100,7 +100,8 @@ const state = {
     apiKey: localStorage.getItem('mce_apikey') || '',
     geminiApiKey: localStorage.getItem('mce_gemini_apikey') || '',
     finmindToken: localStorage.getItem('mce_finmind_token') || '',
-    rebalanceMode: localStorage.getItem('mce_rebalance_mode') || 'global'
+    rebalanceMode: localStorage.getItem('mce_rebalance_mode') || 'global',
+    topUpWatch: readStoredJson('mce_topup_watch', {}) || {}
 };
 
 let storageSaveWarned = false;
@@ -134,6 +135,7 @@ function saveState() {
     safeSetItem('mce_deviation', state.deviation);
     safeSetItem('mce_cash_flow_first', state.cashFlowFirst);
     safeSetItem('mce_rebalance_mode', state.rebalanceMode);
+    safeSetItem('mce_topup_watch', JSON.stringify(state.topUpWatch || {}));
     safeSetItem('mce_apikey', state.apiKey);
     safeSetItem('mce_gemini_apikey', state.geminiApiKey);
     safeSetItem('mce_finmind_token', state.finmindToken);
@@ -166,6 +168,7 @@ function buildBackupData() {
         deviation: state.deviation,
         cashFlowFirst: state.cashFlowFirst,
         rebalanceMode: state.rebalanceMode,
+        topUpWatch: state.topUpWatch || {},
         cashFlows: normalizeCashFlows(state.cashFlows),
         dividends: state.dividends || [],
         stocks: state.stocks,
@@ -309,7 +312,8 @@ function processImport(data) {
     createLocalSnapshot('before-import');
     state.cash = roundMoney(data.cash || 0);
     state.targetStockRatio = data.targetStockRatio !== undefined ? data.targetStockRatio : 50;
-    state.deviation = data.deviation !== undefined ? data.deviation : 5;
+    state.deviation = data.deviation !== undefined ? data.deviation : 3;
+    state.topUpWatch = (data.topUpWatch && typeof data.topUpWatch === 'object') ? data.topUpWatch : {};
     state.cashFlowFirst = data.cashFlowFirst !== undefined ? data.cashFlowFirst : true;
     state.rebalanceMode = data.rebalanceMode || 'global';
     state.watchStocks = (Array.isArray(data.watchStocks) ? data.watchStocks : []).map(sanitizeStockHistory);

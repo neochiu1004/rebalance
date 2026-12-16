@@ -3,6 +3,124 @@
 // 版本: v14.5 (UI Redesign - 精準對齊設計圖)
 // ==========================================
 
+
+// ---------- 補倉監看（17% 邊界＋前高 B；只顯示與記錄狀態，不下單） ----------
+// 參數集中定義、由目標水位推導：邊界=目標-3%、小缺口取消=目標-1.5%、監看上限 10 個交易日。
+function topUpWatchParams(targetStockRatio) {
+    const target = Number.isFinite(Number(targetStockRatio)) ? Number(targetStockRatio) : 20;
+    return { target, boundary: target - 3, cancelWater: target - 1.5, maxDays: 10 };
+}
+// 純函數：距邊界金額（股票市值再跌多少會碰到邊界；現金不變，總資產同步縮小）
+function topUpWatchDistance(stockValue, total, boundaryPct) {
+    const b = boundaryPct / 100;
+    if (!(total > 0) || !(stockValue > 0) || b >= 1) return { amount: 0, pct: 0 };
+    const amount = Math.max(0, (stockValue - b * total) / (1 - b));
+    return { amount, pct: stockValue > 0 ? (amount / stockValue) * 100 : 0 };
+}
+// 純函數：交易日計數（有加權日線用日線日期，否則以平日估算並標記 estimated）
+function topUpWatchDayCount(armedSince, today, taiexRows) {
+    const dates = (Array.isArray(taiexRows) ? taiexRows : []).map(r => String(r?.date || '')).filter(Boolean).sort();
+    const inRange = dates.filter(d => d >= armedSince && d <= today);
+    if (inRange.length > 0 && dates[dates.length - 1] >= armedSince) {
+        return { days: Math.max(1, inRange.length), estimated: false };
+    }
+    let days = 0;
+    const cur = new Date(armedSince + 'T00:00:00');
+    const end = new Date(today + 'T00:00:00');
+    while (cur <= end) { const dow = cur.getDay(); if (dow >= 1 && dow <= 5) days++; cur.setDate(cur.getDate() + 1); }
+    return { days: Math.max(1, days), estimated: true };
+}
+// 純函數：監看狀態機。watch={armedSince,triggeredDate,lastCancelledDate}；回傳顯示資訊與下一份 watch。
+// 規則：水位<邊界進入監看（邊界只是進入門檻、非取消門檻）；B=加權收盤站上前一交易日高點；
+// 取消只看：水位>=目標、B 觸發時水位>cancelWater、監看滿 maxDays 個交易日未觸發。
+function computeTopUpWatch(input) {
+    const p = topUpWatchParams(input?.targetStockRatio);
+    const water = Number(input?.waterPct) || 0;
+    const today = String(input?.today || '');
+    const rows = (Array.isArray(input?.taiexRows) ? input.taiexRows : [])
+        .filter(r => r && r.date && Number(r.high) > 0 && Number(r.close) > 0)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const watch = { ...(input?.watch || {}) };
+    const dist = topUpWatchDistance(Number(input?.stockValue) || 0, Number(input?.total) || 0, p.boundary);
+    // B 觸發價：最近一個已完成交易日的高點（今日盤中列不算完成日）
+    const completed = rows.filter(r => r.date < today);
+    const lastCompleted = completed[completed.length - 1] || null;
+    const bThreshold = lastCompleted ? Number(lastCompleted.high) : null;
+    const result = { ...p, water, distanceAmount: dist.amount, distancePct: dist.pct, bThreshold, status: 'normal', dayCount: 0, estimatedDays: false, watch };
+
+    if (watch.triggeredDate) {
+        if (water >= p.target) { result.watch = {}; result.status = 'normal'; return result; }
+        result.status = 'triggered';
+        return result;
+    }
+    if (!watch.armedSince) {
+        if (water < p.boundary && watch.lastCancelledDate !== today) {
+            result.watch = { armedSince: today };
+            result.status = 'armed'; result.dayCount = 1;
+        }
+        return result;
+    }
+    // 監看中
+    const dc = topUpWatchDayCount(watch.armedSince, today, rows);
+    result.dayCount = dc.days; result.estimatedDays = dc.estimated;
+    if (water >= p.target) { result.watch = {}; result.status = 'normal'; return result; }
+    // B 觸發檢查：進入監看後已完成交易日，收盤 > 前一交易日高點
+    let triggeredDate = null;
+    for (let i = 1; i < completed.length; i++) {
+        if (completed[i].date >= watch.armedSince && Number(completed[i].close) > Number(completed[i - 1].high)) {
+            triggeredDate = completed[i].date; break;
+        }
+    }
+    if (triggeredDate) {
+        if (water > p.cancelWater) {
+            result.watch = { lastCancelledDate: today }; result.status = 'cancelled-small-gap';
+        } else {
+            result.watch = { armedSince: watch.armedSince, triggeredDate }; result.status = 'triggered';
+        }
+        return result;
+    }
+    if (dc.days > p.maxDays) {
+        result.watch = { lastCancelledDate: today }; result.status = 'cancelled-timeout';
+        return result;
+    }
+    result.status = 'armed';
+    return result;
+}
+// 顯示監看狀態一行（水位卡）；狀態變化時持久化。B 資料先用快取，過期再背景抓取後重繪本行。
+let topUpWatchFetchTriedDate = '';
+function updateTopUpWatchLine(metrics, waterPct) {
+    const el = document.getElementById('topup-watch-line');
+    if (!el) return;
+    const today = typeof taipeiDateStr === 'function' ? taipeiDateStr() : localDateStr();
+    const cache = typeof getTaiexHistoryCache === 'function' ? getTaiexHistoryCache() : null;
+    const rows = cache && Array.isArray(cache.data) ? cache.data : [];
+    const r = computeTopUpWatch({
+        targetStockRatio: state.targetStockRatio, waterPct,
+        stockValue: metrics.activeStockValue, total: metrics.activeTotal,
+        watch: state.topUpWatch, today, taiexRows: rows
+    });
+    if (JSON.stringify(r.watch) !== JSON.stringify(state.topUpWatch || {})) {
+        state.topUpWatch = r.watch;
+        if (typeof saveState === 'function') saveState();
+    }
+    const bText = r.bThreshold ? `加權收盤 > 前日高 ${fmt(r.bThreshold)}` : 'B 觸發價資料未取得';
+    if (r.status === 'armed') {
+        el.innerText = `🔍 監看第 ${r.dayCount}/${r.maxDays} 個交易日${r.estimatedDays ? '（平日估算）' : ''}・B 觸發價：${bText}`;
+    } else if (r.status === 'triggered') {
+        el.innerText = `✅ 前高 B 已觸發（${r.watch.triggeredDate || ''}）・依規則隔日一次補到 ${r.target}%`;
+    } else if (r.status === 'cancelled-small-gap') {
+        el.innerText = `監看取消：B 觸發時水位已 > ${r.cancelWater}%（小缺口）`;
+    } else if (r.status === 'cancelled-timeout') {
+        el.innerText = `監看取消：滿 ${r.maxDays} 個交易日未觸發`;
+    } else {
+        el.innerText = `距 ${r.boundary}% 監看邊界還差 NT$${fmt(r.distanceAmount)}（股票市值再跌約 ${r.distancePct.toFixed(1)}% 觸發）・邊界＝目標-3%，與容許偏差分開`;
+    }
+    if ((!cache || cache.fetchedDate !== today) && topUpWatchFetchTriedDate !== today && typeof fetchTaiexHistory === 'function') {
+        topUpWatchFetchTriedDate = today;
+        fetchTaiexHistory().then(() => updateTopUpWatchLine(metrics, waterPct)).catch(() => {});
+    }
+}
+
 function balanceWeights() {
     if (!state || !state.stocks) return;
     let lockedSum = state.stocks.filter(s => s.isLocked).reduce((sum, s) => sum + parseFloat(s.targetWeight || 0), 0);
@@ -398,9 +516,10 @@ function renderRebalanceResult(metrics) {
 
     if (elCurrentWater) elCurrentWater.innerText = `${activeStockRatio.toFixed(1)}%`;
     if (elTargetWater) elTargetWater.innerText = state.targetStockRatio;
-    if (elDevDisp) elDevDisp.innerText = state.deviation || 5;
-    if (elDevSliderVal) elDevSliderVal.innerText = state.deviation || 5;
-    if (elDevSlider) elDevSlider.value = state.deviation || 5;
+    if (elDevDisp) elDevDisp.innerText = state.deviation || 3;
+    if (elDevSliderVal) elDevSliderVal.innerText = state.deviation || 3;
+    if (elDevSlider) elDevSlider.value = state.deviation || 3;
+    updateTopUpWatchLine(metrics, activeStockRatio);
 
     // 3. 更新目標數值雙欄卡片
     const elTargetStockMarket = document.getElementById('target-stock-market-val');
