@@ -109,6 +109,12 @@ function toggleGistAutoSync(checked) {
     if (typeof showToast === 'function') showToast(state.gistAutoSync ? '已開啟 Gist 自動同步檢查' : '已關閉 Gist 自動同步檢查');
 }
 
+function toggleGistDailyBackup(checked) {
+    state.gistDailyBackup = !!checked;
+    saveState();
+    if (typeof showToast === 'function') showToast(state.gistDailyBackup ? '已開啟每日第一次開啟自動備份到雲端' : '已關閉每日雲端備份');
+}
+
 function toggleGistAutoImportPending(checked) {
     state.gistAutoImportPending = !!checked;
     saveState();
@@ -133,10 +139,10 @@ function decideGistPullSync({ enabled, hasToken, hasId, remoteUpdatedAt, lastSyn
 
 // 拉取還原：processImport 會先存 before-import 快照，且不碰 token/同步設定；還原後更新 lastSync 與指紋。
 function applyGistBackup(data, remoteUpdatedAt) {
-    const keep = { token: state.gistToken, id: state.gistId, autoSync: state.gistAutoSync, autoUpload: state.gistAutoUpload, autoImportPending: state.gistAutoImportPending };
+    const keep = { token: state.gistToken, id: state.gistId, autoSync: state.gistAutoSync, autoUpload: state.gistAutoUpload, autoImportPending: state.gistAutoImportPending, dailyBackup: state.gistDailyBackup };
     processImport(data);
     state.gistToken = keep.token; state.gistId = keep.id;
-    state.gistAutoSync = keep.autoSync; state.gistAutoUpload = keep.autoUpload; state.gistAutoImportPending = keep.autoImportPending;
+    state.gistAutoSync = keep.autoSync; state.gistAutoUpload = keep.autoUpload; state.gistAutoImportPending = keep.autoImportPending; state.gistDailyBackup = keep.dailyBackup;
     state.gistLastSyncAt = remoteUpdatedAt || new Date().toISOString();
     if (typeof markGistUploaded === 'function') markGistUploaded();
     saveState();
@@ -316,10 +322,11 @@ function scheduleGistAutoUpload() {
     gistAutoUploadTimer = setTimeout(() => { gistAutoUploadTimer = null; runGistAutoUpload(); }, gistAutoUploadDelayMs);
 }
 
-async function runGistAutoUpload(force = false) {
-    if (!state.gistAutoUpload || !state.gistToken || !state.gistId || gistAutoUploadInFlight) return 'skipped';
+async function runGistAutoUpload(force = false, opts = {}) {
+    const daily = !!opts.daily; // 每日備份獨立於變更自動上傳開關，仍走衝突檢查
+    if ((!state.gistAutoUpload && !daily) || !state.gistToken || !state.gistId || gistAutoUploadInFlight) return 'skipped';
     // 排程後資料又被拉取還原成已同步狀態時，不必再上傳。
-    if (!force && gistDataFingerprint() === gistLastUploadedFingerprint) return 'skipped';
+    if (!force && !daily && gistDataFingerprint() === gistLastUploadedFingerprint) return 'skipped';
     gistAutoUploadInFlight = true;
     try {
         if (!force) {
@@ -328,17 +335,22 @@ async function runGistAutoUpload(force = false) {
             const lastSync = state.gistLastSyncAt ? new Date(state.gistLastSyncAt).getTime() : 0;
             const backupInfo = await getGistBackupInfo(gist);
             // 雲端備份已與本機相同（例如待入帳成交已由另一台入帳上傳）就不必再上傳。
-            if (backupInfo && backupInfo.fingerprint === gistDataFingerprint()) {
+            if (!daily && backupInfo && backupInfo.fingerprint === gistDataFingerprint()) {
                 markGistUploaded();
                 return 'skipped';
             }
             // gist.updated_at 變新但備份指紋與上次同步相同 → 只是 pending-trades.json 被寫入，不是備份衝突。
             const backupUnchanged = backupInfo && backupInfo.fingerprint === (localStorage.getItem('mce_gist_synced_fingerprint') || '');
-            if (remoteUpdated > lastSync + 1000 && !backupUnchanged) {
+            const cloudSameAsLocal = backupInfo && backupInfo.fingerprint === gistDataFingerprint();
+            if (remoteUpdated > lastSync + 1000 && !backupUnchanged && !cloudSameAsLocal) {
                 gistConflictFingerprint = gistDataFingerprint();
-                const msg = '雲端備份比上次同步新（可能另一台裝置改過），自動上傳已停下以免覆蓋。按「確定」強制用本機覆蓋雲端；按「取消」保留雲端，可自行按「從雲端還原」。';
-                if (typeof showConfirm === 'function') showConfirm(msg, () => runGistAutoUpload(true));
-                else if (typeof showToast === 'function') showToast('Gist 自動上傳因衝突停下，未覆蓋雲端');
+                if (daily) {
+                    if (typeof showToast === 'function') showToast('每日雲端備份因衝突停下，未覆蓋雲端');
+                } else {
+                    const msg = '雲端備份比上次同步新（可能另一台裝置改過），自動上傳已停下以免覆蓋。按「確定」強制用本機覆蓋雲端；按「取消」保留雲端，可自行按「從雲端還原」。';
+                    if (typeof showConfirm === 'function') showConfirm(msg, () => runGistAutoUpload(true));
+                    else if (typeof showToast === 'function') showToast('Gist 自動上傳因衝突停下，未覆蓋雲端');
+                }
                 return 'conflict';
             }
         }
@@ -360,6 +372,23 @@ async function runGistAutoUpload(force = false) {
     } finally {
         gistAutoUploadInFlight = false;
     }
+}
+
+// ---------- 每日第一次開啟雲端備份（獨立於變更自動上傳開關，預設開） ----------
+// 即使資料沒變更也上傳一次，確保雲端每天至少一份當日備份（exportAt 更新）。
+function decideDailyGistBackup({ enabled, hasToken, hasId, lastDate, today }) {
+    if (!enabled || !hasToken || !hasId) return false;
+    return lastDate !== today;
+}
+async function maybeDailyGistBackup(now = new Date()) {
+    const today = taipeiDateStr(now);
+    const lastDate = localStorage.getItem('mce_gist_daily_backup_date') || '';
+    if (!decideDailyGistBackup({ enabled: state.gistDailyBackup !== false, hasToken: !!state.gistToken, hasId: !!state.gistId, lastDate, today })) return 'skip';
+    const result = await runGistAutoUpload(false, { daily: true });
+    if (result === 'uploaded') {
+        try { localStorage.setItem('mce_gist_daily_backup_date', today); } catch (e) { /* 空間不足時略過 */ }
+    }
+    return result; // 失敗/衝突不記錄日期，下次開啟重試
 }
 
 function renderGistSyncStatus() {
@@ -388,7 +417,7 @@ function restoreSnapshotAt(index) {
             renderSnapshotCard();
         }
     };
-    const label = `${String(snap.at || '').slice(0, 16).replace('T', ' ')}（${snap.reason || ''}）`;
+    const label = `${formatTaipeiDateTime(snap.at)}（${snap.reason || ''}）`;
     if (typeof showConfirm === 'function') showConfirm(`確定要還原 ${label} 的快照嗎？\n目前狀態會先自動存成一份新快照。`, doRestore);
     else if (confirm('確定要還原這份快照嗎？')) doRestore();
 }
@@ -399,7 +428,7 @@ function renderSnapshotCard() {
     const snapshots = listLocalSnapshots();
     const rows = snapshots.length
         ? snapshots.map((s, i) => `<div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
-            <span class="font-bold text-slate-600">${escapeHtml(String(s.at || '').slice(0, 16).replace('T', ' '))} <span class="text-slate-400">${escapeHtml(s.reason || '')}</span></span>
+            <span class="font-bold text-slate-600">${escapeHtml(formatTaipeiDateTime(s.at))} <span class="text-slate-400">${escapeHtml(s.reason || '')}</span></span>
             <button onclick="restoreSnapshotAt(${i})" class="text-blue-600 font-black">還原</button>
         </div>`).join('')
         : '<div class="text-slate-400 font-semibold py-1">尚無快照</div>';
@@ -467,6 +496,8 @@ function initAdvancedFeatures() {
     if (uploadEl) uploadEl.checked = !!state.gistAutoUpload;
     const pendingEl = document.getElementById('gist-auto-import-pending');
     if (pendingEl) pendingEl.checked = state.gistAutoImportPending !== false;
+    const dailyEl = document.getElementById('gist-daily-backup');
+    if (dailyEl) dailyEl.checked = state.gistDailyBackup !== false;
     renderGistSyncStatus();
     // 每日第一次開啟自動備份一份本機快照（Asia/Taipei 日期判定，同日不重複）
     ensureDailySnapshot();
@@ -474,7 +505,10 @@ function initAdvancedFeatures() {
     setTimeout(async () => {
         const decision = await maybeAutoGistSync();
         // 衝突時待入帳成交由確認對話框解決後接續處理，避免被還原覆蓋。
-        if (decision !== 'conflict') await maybeAutoImportPendingTrades();
+        if (decision !== 'conflict') {
+            await maybeAutoImportPendingTrades();
+            await maybeDailyGistBackup();
+        }
     }, 3000);
 }
 

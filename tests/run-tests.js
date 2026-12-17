@@ -1468,6 +1468,43 @@ async function asyncTests() {
              updateAllData = window.__origUpdateAllData;
              if (window.__origRenderTradeTab) renderTradeTab = window.__origRenderTradeTab;`);
     });
+    await atest('每日雲端備份：變更上傳關閉也上傳、無變更仍 PATCH、同日不重複', async () => {
+        run(`state.gistAutoUpload = false; state.gistDailyBackup = true;
+             state.gistToken = 'test-token'; state.gistId = 'gist123';
+             state.gistLastSyncAt = '2026-12-16T00:00:00Z'; state.cash = 424242; state.stocks = [];
+             markGistUploaded(); localStorage.removeItem('mce_gist_daily_backup_date');
+             window.__calls = [];
+             gistApi = async (path, options = {}) => { window.__calls.push(options.method || 'GET');
+                 return (options.method === 'PATCH') ? { updated_at: '2026-12-17T01:00:00Z' }
+                                                    : { updated_at: '2026-12-16T00:00:00Z' }; };`);
+        // 台北 2026-12-17 09:24 = UTC 01:24
+        const r = await run(`maybeDailyGistBackup(new Date('2026-12-17T01:24:00Z'))`);
+        assert(r === 'uploaded', '每日備份上傳: ' + r);
+        assert(run(`window.__calls.join(',')`) === 'GET,PATCH', '無變更仍 PATCH: ' + run(`window.__calls.join(',')`));
+        assert(run(`localStorage.getItem('mce_gist_daily_backup_date')`) === '2026-12-17', '記錄台北日期');
+        const r2 = await run(`maybeDailyGistBackup(new Date('2026-12-17T10:00:00Z'))`);
+        assert(r2 === 'skip' && run(`window.__calls.length`) === 2, '同日第二次開啟跳過');
+    });
+    await atest('每日雲端備份：衝突不覆蓋、失敗不記錄日期', async () => {
+        run(`localStorage.removeItem('mce_gist_daily_backup_date');
+             state.gistLastSyncAt = '2026-12-16T00:00:00Z'; state.cash = 111;
+             localStorage.setItem('mce_gist_synced_fingerprint', 'stale-fp');
+             window.__calls = []; window.__toasts = [];
+             showToast = (m) => { window.__toasts.push(m); };
+             gistApi = async (path, options = {}) => { window.__calls.push(options.method || 'GET');
+                 return { updated_at: '2026-12-17T02:00:00Z', files: { 'rebalance-backup.json': { content: JSON.stringify({ cash: 999, stocks: [], watchStocks: [], cashFlows: [], dividends: [] }) } } }; };`);
+        const r = await run(`maybeDailyGistBackup(new Date('2026-12-17T03:00:00Z'))`);
+        assert(r === 'conflict', '衝突停下: ' + r);
+        assert(run(`window.__calls.join(',')`) === 'GET', '衝突不 PATCH');
+        assert(run(`localStorage.getItem('mce_gist_daily_backup_date')`) === null, '衝突不記錄日期');
+        run(`gistApi = async () => { throw new Error('network down'); }; gistAutoUploadErrorNotified = false;`);
+        const r2 = await run(`maybeDailyGistBackup(new Date('2026-12-17T04:00:00Z'))`);
+        assert(r2 === 'error', '失敗回 error: ' + r2);
+        assert(run(`localStorage.getItem('mce_gist_daily_backup_date')`) === null, '失敗不記錄日期，下次重試');
+        run(`state.gistToken = ''; window.__calls = []; gistApi = async () => { window.__calls.push('x'); return {}; };`);
+        assert((await run(`maybeDailyGistBackup(new Date('2026-12-17T05:00:00Z'))`)) === 'skip', '無 token 安靜跳過');
+        assert(run(`window.__calls.length`) === 0, '無 token 不呼叫 API');
+    });
     run(`state.gistAutoUpload = false; state.gistToken = ''; state.gistId = '';`);
 }
 
@@ -1656,6 +1693,23 @@ test('saveState 空 token/id 不覆寫本機已存值，有值正常寫入', () 
     assert(run(`localStorage.getItem('mce_gist_token')`) === 'new-token', '有值寫入 token');
     assert(run(`localStorage.getItem('mce_gist_id')`) === 'new-id', '有值寫入 id');
     run(`state.gistToken = ''; state.gistId = '';`);
+});
+
+test('每日雲端備份判定：今天未備份才上傳、開關/設定缺一不可', () => {
+    const base = { enabled: true, hasToken: true, hasId: true, lastDate: '2026-12-16', today: '2026-12-17' };
+    assert(run(`decideDailyGistBackup(${JSON.stringify(base)})`) === true, '隔日→上傳');
+    assert(run(`decideDailyGistBackup(${JSON.stringify({ ...base, lastDate: '2026-12-17' })})`) === false, '今天已備份→跳過');
+    assert(run(`decideDailyGistBackup(${JSON.stringify({ ...base, enabled: false })})`) === false, '開關關→跳過');
+    assert(run(`decideDailyGistBackup(${JSON.stringify({ ...base, hasToken: false })})`) === false, '無 token→跳過');
+    assert(run(`decideDailyGistBackup(${JSON.stringify({ ...base, hasId: false })})`) === false, '無 id→跳過');
+    assert(run(`decideDailyGistBackup(${JSON.stringify({ ...base, lastDate: '' })})`) === true, '從未備份→上傳');
+});
+
+test('快照時間顯示轉 Asia/Taipei（UTC 01:24 → 台北 09:24）', () => {
+    assert(run(`formatTaipeiDateTime('2026-12-17T01:24:00.000Z')`) === '2026-12-17 09:24');
+    assert(run(`formatTaipeiDateTime('2026-12-16T17:30:00Z')`) === '2026-12-17 01:30', '跨日');
+    assert(run(`formatTaipeiDateTime('')`) === '', '空值');
+    assert(run(`formatTaipeiDateTime('bad')`) === '', '壞值');
 });
 
 asyncTests().then(() => {

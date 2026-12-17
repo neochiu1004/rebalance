@@ -97,6 +97,7 @@ const state = {
     gistAutoSync: localStorage.getItem('mce_gist_auto_sync') === '1',
     gistAutoUpload: localStorage.getItem('mce_gist_auto_upload') === '1',
     gistAutoImportPending: localStorage.getItem('mce_gist_auto_import_pending') !== '0',
+    gistDailyBackup: localStorage.getItem('mce_gist_daily_backup') !== '0',
     gistLastSyncAt: localStorage.getItem('mce_gist_last_sync_at') || '',
     apiKey: localStorage.getItem('mce_apikey') || '',
     geminiApiKey: localStorage.getItem('mce_gemini_apikey') || '',
@@ -151,6 +152,7 @@ function saveState() {
     safeSetItem('mce_gist_auto_sync', state.gistAutoSync ? '1' : '0');
     safeSetItem('mce_gist_auto_upload', state.gistAutoUpload ? '1' : '0');
     safeSetItem('mce_gist_auto_import_pending', state.gistAutoImportPending === false ? '0' : '1');
+    safeSetItem('mce_gist_daily_backup', state.gistDailyBackup === false ? '0' : '1');
     safeSetItem('mce_gist_last_sync_at', state.gistLastSyncAt || '');
     safeSetItem('mce_local_modified_at', String(Date.now()));
     if (typeof scheduleGistAutoUpload === 'function') scheduleGistAutoUpload();
@@ -233,6 +235,14 @@ function validateBackupData(data) {
 // 保留策略：每日自動快照最近 7 份、匯入前快照最近 3 份、手動快照不刪。
 function taipeiDateStr(date = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+// 顯示用：ISO（UTC）轉 Asia/Taipei「YYYY-MM-DD HH:mm」；儲存格式不變，只改顯示層。
+function formatTaipeiDateTime(iso) {
+    const d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+    const p = {}; parts.forEach(x => { p[x.type] = x.value; });
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 function listLocalSnapshots() {
     return readStoredJson('mce_snapshots', []);

@@ -921,6 +921,10 @@
                     <input type="checkbox" id="gist-auto-import-pending" onchange="toggleGistAutoImportPending(this.checked)" class="w-4 h-4 accent-slate-900">
                     開啟時自動入帳待處理成交
                 </label>
+                <label class="flex items-center gap-2 mt-2 text-xs font-bold text-slate-600">
+                    <input type="checkbox" id="gist-daily-backup" onchange="toggleGistDailyBackup(this.checked)" class="w-4 h-4 accent-slate-900">
+                    每日第一次開啟自動備份到雲端
+                </label>
                 <div id="gist-last-sync" class="text-xs font-semibold text-slate-400 mt-2"></div>
             </div></details>
             <details class="glass-card sijian-fold mb-4"><summary>本機快照</summary><div class="fold-body"><div id="snapshot-card"></div></div></details>
