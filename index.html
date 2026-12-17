@@ -1153,10 +1153,6 @@
                     saveState();
                     if (typeof updateTargetUI === 'function') updateTargetUI();
                     if (typeof updateAllData === 'function') updateAllData();
-            if (typeof initReportFeatures === 'function') initReportFeatures();
-            if (typeof initAdvancedFeatures === 'function') initAdvancedFeatures();
-            if (typeof renderMarketFeatures === 'function') renderMarketFeatures();
-            if (typeof initVersionCheck === 'function') initVersionCheck();
                 });
             }
 
@@ -1216,6 +1212,10 @@
             if (typeof balanceWeights === 'function') balanceWeights(); 
             initUI();
             setupEventListeners();
+            if (typeof initReportFeatures === 'function') initReportFeatures();
+            if (typeof initAdvancedFeatures === 'function') initAdvancedFeatures();
+            if (typeof renderMarketFeatures === 'function') renderMarketFeatures();
+            if (typeof initVersionCheck === 'function') initVersionCheck();
             if (typeof bindEditModalEvents === 'function') bindEditModalEvents();
             if (state.apiKey && state.stocks.length > 0) fetchLatestPrices().catch(() => {});
             if (state.finmindToken && (state.stocks.length > 0 || (state.watchStocks || []).length > 0) && typeof fetchFinmindHighLow === 'function') fetchFinmindHighLow({ auto: true });

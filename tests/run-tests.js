@@ -1712,6 +1712,27 @@ test('快照時間顯示轉 Asia/Taipei（UTC 01:24 → 台北 09:24）', () => 
     assert(run(`formatTaipeiDateTime('bad')`) === '', '壞值');
 });
 
+test('開啟初始化不在滑桿事件內：init 呼叫位於 window.onload（設定回填/自動入帳/版次）', () => {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const onload = html.slice(html.indexOf('window.onload'));
+    ['initReportFeatures', 'initAdvancedFeatures', 'initVersionCheck'].forEach(fn => {
+        assert(onload.includes(fn + '()'), fn + ' 應在 window.onload 內呼叫');
+        assert(html.split(fn + '()').length - 1 === 1, fn + ' 只應呼叫一次（不在滑桿 listener 內）');
+    });
+});
+
+test('saveGistSettings 欄位空白保留既有 token/id 並回填', () => {
+    run(`state.gistToken = 'keep-token'; state.gistId = 'keep-id'; state.gistAutoUpload = false;
+         document.getElementById = (id) => id === 'gist-token-input' ? window.__tokEl : (id === 'gist-id-input' ? window.__idEl : null);
+         window.__tokEl = { value: '  ' }; window.__idEl = { value: '' };
+         saveGistSettings();`);
+    assert(run(`state.gistToken`) === 'keep-token' && run(`state.gistId`) === 'keep-id', '空白不洗掉');
+    assert(run(`window.__tokEl.value`) === 'keep-token' && run(`window.__idEl.value`) === 'keep-id', '回填顯示');
+    run(`window.__tokEl.value = ' new-token '; saveGistSettings();`);
+    assert(run(`state.gistToken`) === 'new-token', '有值正常更新');
+    run(`document.getElementById = () => null; state.gistToken = ''; state.gistId = '';`);
+});
+
 asyncTests().then(() => {
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);

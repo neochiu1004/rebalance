@@ -215,8 +215,11 @@ function exportAnnualCsv() {
 function saveGistSettings() {
     const tokenEl = document.getElementById('gist-token-input');
     const idEl = document.getElementById('gist-id-input');
-    if (tokenEl) state.gistToken = tokenEl.value.trim();
-    if (idEl) state.gistId = idEl.value.trim();
+    // 防呆：欄位空白時保留既有值（回填失敗/誤按儲存不洗掉已存 token/id；要清除請填新值取代）
+    if (tokenEl && tokenEl.value.trim()) state.gistToken = tokenEl.value.trim();
+    if (idEl && idEl.value.trim()) state.gistId = idEl.value.trim();
+    if (tokenEl) tokenEl.value = state.gistToken || '';
+    if (idEl) idEl.value = state.gistId || '';
     saveState();
     if (typeof showToast === 'function') showToast('雲端同步設定已儲存');
 }
